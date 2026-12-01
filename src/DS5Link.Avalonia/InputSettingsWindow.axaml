@@ -901,7 +901,7 @@
                         <StackPanel VerticalAlignment="Center">
                           <Image Source="avares://DS5Link/Assets/DualSense-card.png" Height="200" Stretch="Uniform" />
                           <Border x:Name="LedPreview" Height="12" CornerRadius="6" Background="#0A84FF" Margin="25,18,25,0" />
-                          <TextBlock Text="{local:Tr Key=32060a34f5be}" HorizontalAlignment="Center" Foreground="{DynamicResource AppearanceInkC1C1C1}" FontSize="14" Margin="0,12,0,0" />
+                          <TextBlock Text="{local:Tr Key=32060a34f5be}" HorizontalAlignment="Center" Foreground="#C1C1C1" FontSize="14" Margin="0,12,0,0" />
                         </StackPanel>
                       </Border>
                     </Grid>

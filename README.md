@@ -11,32 +11,48 @@
 
 </div>
 
-## Your controller, more ways to play
+## DualSense on Windows
 
-DS5Link brings a virtual USB DualSense to Windows over Bluetooth. Use native adaptive triggers, HD haptics and controller audio in supported games, or switch to Xbox / XInput compatibility. Manage everything from a compact desktop app that stays in your tray.
+DS5Link lets supported Windows games use DualSense features over Bluetooth. Choose PS5 mode for native DualSense features or Xbox mode for games that expect an XInput controller. From the system tray you can toggle emulation, reconnect the controller and save diagnostics.
 
 | Mode | Connection | What you get |
 | :--- | :--- | :--- |
 | **PS5** | Bluetooth | Virtual USB DualSense, native triggers, HD haptics and controller audio in supported games |
 | **Xbox** | Bluetooth or USB | Xbox 360 / XInput compatibility and standard rumble |
 
-### Make it yours
+<a id="quick-start"></a>
+## Installation and connection
 
-- **Game profiles** — apply settings when a game's EXE is in the foreground. Import and export profiles as JSON.
+You need Windows 11 x64, one standard DualSense and a Bluetooth adapter for PS5 mode. Installation requires administrator rights. DualSense Edge is not supported.
+
+1. **[Download DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** and run it.
+2. Let setup check the bundled drivers, then install or repair any missing dependencies. Restart Windows if prompted.
+3. For **Bluetooth**, hold **Create + PS** until the lightbar flashes, pair the controller in Windows, then choose **PS5** or **Xbox** in DS5Link.
+4. For a **USB** connection, choose **Xbox** in DS5Link or turn emulation off to use the physical DualSense directly.
+
+[Installation guide (Русский)](docs/user/INSTALL.md) · [Installer SHA-256](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/SHA256.txt) · [All releases](https://github.com/Q1W1RTY/DS5Link/releases)
+
+Already installed? Use **Update** in the main window and confirm the Windows prompt.
+
+## Controller settings
+
+- **Game profiles** — apply settings when the matching game's executable is in the foreground. Import and export profiles as JSON.
 - **Controller input** — bind touchpad clicks and gestures to keys, remap buttons, and calibrate sticks with independent deadzones and a live preview.
 - **Mouse control** — move the cursor with the touchpad or aim with the gyro while holding L2. Sensitivity is adjustable per profile.
 - **Adaptive triggers** — tune L2 and R2 separately or use a preset. Preview effects for three seconds when the game isn't controlling the trigger.
-- **Lighting** — solid colors, pulse, rainbow and battery-level indication.
-- **App appearance** — dark, light and gradient themes with adjustable window opacity under **App settings**.
+- **Lighting** — solid colors, pulse, rainbow and battery-level indication. Choose **Game controlled** to show the battery level until the game sets a color.
 - **Audio → haptics** — use a Windows audio output or capture only the active profiled game's audio. Adjust sensitivity, strength and noise gate.
-- **Everyday essentials** — tray controls, optional startup with Windows, battery status, configurable Bluetooth idle timers and diagnostic ZIP export.
+
+## App settings
+
+Open **App settings** in the main window to choose a dark, light or gradient theme, set the opacity of both windows, enable startup with Windows, adjust Bluetooth auto-disconnect or open diagnostics.
 
 Games retain priority over manual effects on the channels they control. Audio → haptics is available in PS5 mode over Bluetooth.
 
 <a id="screenshots"></a>
-## A closer look
+## Interface screenshots
 
-Compact previews — click any image to open it at full size. UI previews from development build 0.1.36; release builds may differ.
+Interface previews from the 0.1.66 codebase with sample controller data. Open any image to see it at full size.
 
 <table>
 <tr><th>Main window</th><th>Connection diagnostics</th></tr>
@@ -44,16 +60,17 @@ Compact previews — click any image to open it at full size. UI previews from d
 <td align="center" valign="top"><a href="assets/readme/main-en.png"><img src="assets/readme/main-en.png" height="250" alt="DS5Link main window: controller status, PS5 and Xbox modes"></a></td>
 <td align="center" valign="top"><a href="assets/readme/diagnostics-en.png"><img src="assets/readme/diagnostics-en.png" height="250" alt="Connection metrics, recent events and diagnostic export"></a></td>
 </tr>
-<tr><th>Touchpad & sticks</th><th>Triggers, lighting & audio</th></tr>
+<tr><th>Touchpad settings</th><th>Lighting in the light theme</th></tr>
 <tr>
-<td align="center" valign="top"><a href="assets/readme/input-en.png"><img src="assets/readme/input-en.png" height="250" alt="Touchpad keyboard bindings and stick deadzone preview"></a></td>
-<td align="center" valign="top"><a href="assets/readme/effects-en.png"><img src="assets/readme/effects-en.png" height="250" alt="Independent adaptive triggers, lighting and audio haptics settings"></a></td>
+<td align="center" valign="top"><a href="assets/readme/input-en.png"><img src="assets/readme/input-en.png" height="250" alt="Touchpad keyboard bindings and mouse controls"></a></td>
+<td align="center" valign="top"><a href="assets/readme/effects-en.png"><img src="assets/readme/effects-en.png" height="250" alt="Lightbar color, brightness and animation settings in the light theme"></a></td>
 </tr>
 </table>
 
 <details>
 <summary>Installer & tray menu</summary>
 <br>
+Earlier screenshots of the installer and tray menu.
 <table>
 <tr><th>Guided setup</th><th>Tray controls</th></tr>
 <tr>
@@ -63,28 +80,14 @@ Compact previews — click any image to open it at full size. UI previews from d
 </table>
 </details>
 
-<a id="quick-start"></a>
-## Up and running
+## Troubleshooting
 
-**Requirements:** Windows 11 x64, one standard DualSense and a Bluetooth adapter for PS5 mode. Administrator rights are required for installation. DualSense Edge is not supported by this profile.
-
-1. **[Download DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** and run it.
-2. Let setup check the bundled drivers, then install or repair any missing dependencies. Restart Windows if prompted.
-3. Hold **Create + PS** until the controller flashes, then pair it in Windows Bluetooth settings.
-4. Open DS5Link and select **PS5** or **Xbox**. For PS5 emulation, connect over Bluetooth; over USB, use the controller directly or select Xbox mode.
-
-[Detailed installation guide (Русский)](docs/user/INSTALL.md) · [All releases](https://github.com/Q1W1RTY/DS5Link/releases)
-
-Already installed? Use **Update** in the main window and confirm the Windows prompt.
-
-### Good to know
-
-- Native DualSense features depend on game support. If Steam Input interferes, disable it for that game; close other controller emulators such as DSX.
+- Native DualSense features depend on game support. If Steam Input interferes, disable it for that game. Close other controller emulators such as DSX before testing.
 - Windows may select DualSense as the default audio device. Choose your usual speakers, headphones or microphone again if needed.
-- The app installer is currently unsigned; bundled drivers use their own signed installers. Keep Windows security enabled.
-- Game compatibility is still being tested. When reporting a problem, include the game, PS5/Xbox mode, connection type and a diagnostic ZIP.
+- The app installer is unsigned. Bundled drivers use their own signed installers.
+- To report a problem, open **App settings → Diagnostics → Save ZIP**. Include your DS5Link version, the game, the selected mode, the connection type and the steps to reproduce the issue.
 
-## Built on good foundations
+## Build and development
 
 The controller engine is based on **[vDS](https://github.com/hurryman2212/vds)**, with **[usbip-win2](https://github.com/vadimgrn/usbip-win2)**, **[HidHide](https://github.com/nefarius/HidHide)** and **[ViGEmBus](https://github.com/nefarius/ViGEmBus)**.
 
@@ -99,38 +102,38 @@ The controller engine is based on **[vDS](https://github.com/hurryman2212/vds)**
 
 **DS5Link — возможности проводного DualSense по Bluetooth на Windows.** В PS5-режиме приложение создаёт виртуальный USB DualSense для нативных курков, HD haptics и звука в поддерживаемых играх. Xbox-режим даёт совместимость с Xbox 360 / XInput по Bluetooth и USB.
 
-### Что умеет
-
-- **Профили игр:** применение настроек по EXE активной игры, импорт и экспорт в JSON.
-- **Управление:** назначения клавиш на нажатия и жесты тачпада, переназначение кнопок, калибровка стиков, отдельные мёртвые зоны и предпросмотр ввода.
-- **Управление мышью:** перемещение курсора тачпадом или гироскопом при удержании L2. Чувствительность сохраняется в профиле.
-- **Адаптивные курки:** отдельная настройка L2 и R2, пресеты и трёхсекундный тест эффектов на свободных курках.
-- **Подсветка:** постоянный цвет, пульсация, радуга и индикация заряда.
-- **Внешний вид:** тёмная, светлая и градиентная темы и непрозрачность окна в разделе **«Настройки приложения»**.
-- **Звук → haptics:** отдача от выбранного выхода Windows или только от звука активной игры из профиля. Доступно в PS5-режиме по Bluetooth, с настройкой чувствительности, силы и порога тишины.
-- **На каждый день:** управление из трея, автозапуск, заряд батареи, настройка интервалов автоотключения Bluetooth и экспорт диагностики в ZIP.
-
-Игра имеет приоритет над ручными эффектами для каналов, которыми она управляет. [Галерея интерфейса ↑](#screenshots)
-
 ### Быстрый старт
 
 Нужны **Windows 11 x64**, один обычный DualSense и Bluetooth-адаптер для PS5-режима. Для установки требуются права администратора. DualSense Edge этим профилем не поддерживается.
 
 1. **[Скачайте DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** и запустите его.
 2. Установщик проверит комплект драйверов. Установите или восстановите недостающие компоненты и перезагрузите Windows, если мастер попросит.
-3. Удерживайте **Create + PS** до мигания и добавьте DualSense в параметрах Bluetooth Windows.
-4. Откройте DS5Link и выберите **PS5** или **Xbox**. Эмуляция PS5 работает по Bluetooth; по USB используйте контроллер напрямую или выберите Xbox.
+3. Для подключения по **Bluetooth** удерживайте **Create + PS**, пока подсветка не замигает. Добавьте контроллер в параметрах Windows, затем выберите **PS5** или **Xbox** в DS5Link.
+4. При подключении по **USB** выберите **Xbox** в DS5Link или выключите эмуляцию, чтобы пользоваться обычным DualSense напрямую.
 
-[Подробная инструкция](docs/user/INSTALL.md) · [Все релизы](https://github.com/Q1W1RTY/DS5Link/releases)
+[Подробная инструкция](docs/user/INSTALL.md) · [SHA-256 установщика](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/SHA256.txt) · [Все релизы](https://github.com/Q1W1RTY/DS5Link/releases)
 
 Если DS5Link уже установлен, нажмите **Обновить** в главном окне и подтвердите запрос Windows.
 
-### Что учитывать
+### Что умеет
 
-- Нативные функции DualSense зависят от поддержки игры. Если мешает Steam Input, отключите его для этой игры; другие эмуляторы, включая DSX, закройте.
+- **Профили игр** — настройки применяются, когда окно нужной игры на переднем плане. Профили можно импортировать и экспортировать в JSON.
+- **Управление** — привязка клавиш к нажатиям и жестам тачпада, переназначение кнопок, калибровка стиков, отдельные мёртвые зоны и предпросмотр ввода.
+- **Управление мышью** — перемещение курсора тачпадом или гироскопом при удержании L2. Чувствительность сохраняется в профиле.
+- **Адаптивные курки** — отдельная настройка L2 и R2, пресеты и трёхсекундный тест курка, которым в этот момент не управляет игра.
+- **Подсветка** — постоянный цвет, пульсация, радуга и индикация заряда. В режиме **«Управляет игра»** подсветка показывает заряд, пока игра не задаст цвет.
+- **Звук → haptics** — отдача от выбранного выхода Windows или только от звука активной игры из профиля. В режиме PS5 по Bluetooth можно настроить чувствительность, силу и порог тишины.
+
+Игра имеет приоритет над ручными эффектами для каналов, которыми она управляет.
+
+В главном окне откройте **«Настройки приложения»**, чтобы выбрать тёмную, светлую или градиентную тему, настроить непрозрачность обоих окон, автозапуск и автоотключение по Bluetooth или открыть диагностику. [Скриншоты интерфейса](#screenshots)
+
+### Если что-то не работает
+
+- Нативные функции DualSense зависят от поддержки игры. Если мешает Steam Input, отключите его для этой игры. Перед проверкой закройте другие эмуляторы, например DSX.
 - Windows может выбрать DualSense основным звуковым устройством. При необходимости верните привычный выход или микрофон в параметрах звука.
-- Установщик приложения пока без подписи издателя; установщики драйверов используют собственные подписи. Отключать защиту Windows не нужно.
-- Проверка совместимости с играми продолжается. В сообщении о проблеме укажите игру, режим PS5/Xbox, тип подключения и приложите диагностический ZIP.
+- Установщик приложения без подписи издателя. Установщики драйверов подписаны отдельно.
+- Чтобы сообщить о проблеме, откройте **«Настройки приложения» → «Диагностика»** и сохраните ZIP. Укажите версию DS5Link, игру, выбранный режим, тип подключения и шаги, на которых возникает сбой.
 
 [Сборка и тесты](docs/development/BUILD.md) · [Архитектура](docs/architecture/ARCHITECTURE.md) · [История изменений](docs/releases/CHANGELOG.md)
 

@@ -1,3 +1,10 @@
+## 0.1.67 — Reliable DualSense reconnect during games
+
+- Keep the configured Bluetooth DualSense concealed in HidHide while emulation is enabled (including offline startup, idle auto-disconnect, and reconnect), preventing running games from grabbing the raw Bluetooth HID handle.
+- Detect and restart the Bluetooth HID device node if another process already opened it before concealment, and warn if a running game keeps holding a stale handle.
+- Avoid 500 ms USB/IP stalls on unsupported HID feature reads, clear stale feature replies, and locally acknowledge USB feature `0x08` and control-pipe output reports.
+- Skip redundant Bluetooth microphone close commands during initial USB audio-in enumeration.
+
 ## 0.1.66 — Appearance and app settings
 
 - Added dark, light, and gradient themes and adjustable window opacity.

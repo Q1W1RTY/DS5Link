@@ -10,7 +10,7 @@ index 8445458..0881503 100644
 +!/tests/
 +!/tests/*.cc
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4439ed9..7f2a2eb 100644
+index 4439ed9..087d199 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1,6 +1,11 @@
@@ -71,7 +71,7 @@ index 4439ed9..7f2a2eb 100644
      vds_hidhide PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
                         ${CMAKE_CURRENT_SOURCE_DIR}/src)
 -  target_link_libraries(vds_hidhide PUBLIC vds_log vds_win32)
-+  target_link_libraries(vds_hidhide PUBLIC vds_log vds_win32 nlohmann_json::nlohmann_json)
++  target_link_libraries(vds_hidhide PUBLIC vds_log vds_win32 cfgmgr32 nlohmann_json::nlohmann_json)
 +  if(BUILD_TESTING)
 +    add_executable(ds5link_mock_hidhide tests/mock_hidhide.cc)
 +    add_executable(vds_hidhide_tests tests/hidhide_tests.cc)
@@ -193,7 +193,7 @@ index 0000000..480b2de
 +
 +}
 diff --git a/src/platform/win32/vds_bt.cc b/src/platform/win32/vds_bt.cc
-index 3d90890..a14633d 100644
+index 3d90890..2c20caa 100644
 --- a/src/platform/win32/vds_bt.cc
 +++ b/src/platform/win32/vds_bt.cc
 @@ -1,3 +1,4 @@
@@ -263,10 +263,199 @@ index 3d90890..a14633d 100644
      if (!output_error_.empty()) {
        throw std::runtime_error(output_error_);
      }
-@@ -1175,6 +1169,42 @@ find_hid_bluetooth_device(const std::string &address) {
+@@ -916,54 +910,61 @@ extract_bluetooth_address_from_hid_path(std::string_view path) {
+ }
+ 
+ std::optional<std::string>
+-extract_bluetooth_address_from_devinst(DEVINST devinst) {
++extract_bluetooth_address_from_device_id(std::string_view device_id) {
+   static constexpr std::string_view markers[] = {
+       "&c&",
+       "dev_",
+   };
++  const std::string lower_id = lowercase_ascii(device_id);
++  if (lower_id.rfind(R"(bthenum\)", 0) == 0) {
++    const std::size_t instance_separator =
++        lower_id.find('\\', std::string_view(R"(bthenum\)").size());
++    if (instance_separator != std::string::npos) {
++      const std::string_view instance(
++          lower_id.data() + instance_separator + 1,
++          lower_id.size() - instance_separator - 1);
++      constexpr std::string_view marker = "&0&";
++      const std::size_t marker_pos = instance.rfind(marker);
++      if (marker_pos != std::string_view::npos) {
++        const std::size_t address_pos = marker_pos + marker.size();
++        const std::size_t address_end = address_pos + 12;
++        if (address_end + 2 <= instance.size() &&
++            instance.substr(address_end, 2) == "_c") {
++          const std::string candidate(
++              instance.substr(address_pos, address_end - address_pos));
++          if (is_compact_bluetooth_address(candidate)) {
++            return candidate;
++          }
++        }
++      }
++    }
++  }
+ 
++  for (const std::string_view marker : markers) {
++    std::size_t marker_pos = lower_id.find(marker);
++    while (marker_pos != std::string::npos) {
++      const std::size_t address_pos = marker_pos + marker.size();
++      if (address_pos + 12 <= lower_id.size()) {
++        const std::string candidate = lower_id.substr(address_pos, 12);
++        if (is_compact_bluetooth_address(candidate)) {
++          return candidate;
++        }
++      }
++      marker_pos = lower_id.find(marker, marker_pos + marker.size());
++    }
++  }
++  return std::nullopt;
++}
++
++std::optional<std::string>
++extract_bluetooth_address_from_devinst(DEVINST devinst) {
+   DEVINST current = devinst;
+   for (int depth = 0; depth < 6; ++depth) {
+     std::array<char, MAX_DEVICE_ID_LEN> id{};
+     if (CM_Get_Device_IDA(current, id.data(), static_cast<ULONG>(id.size()),
+                           0) == CR_SUCCESS) {
+-      const std::string lower_id = lowercase_ascii(id.data());
+-      if (lower_id.rfind(R"(bthenum\)", 0) == 0) {
+-        const std::size_t instance_separator =
+-            lower_id.find('\\', std::string_view(R"(bthenum\)").size());
+-        if (instance_separator != std::string::npos) {
+-          const std::string_view instance(
+-              lower_id.data() + instance_separator + 1,
+-              lower_id.size() - instance_separator - 1);
+-          constexpr std::string_view marker = "&0&";
+-          const std::size_t marker_pos = instance.rfind(marker);
+-          if (marker_pos != std::string_view::npos) {
+-            const std::size_t address_pos = marker_pos + marker.size();
+-            const std::size_t address_end = address_pos + 12;
+-            if (address_end + 2 <= instance.size() &&
+-                instance.substr(address_end, 2) == "_c") {
+-              const std::string candidate(
+-                  instance.substr(address_pos, address_end - address_pos));
+-              if (is_compact_bluetooth_address(candidate)) {
+-                return candidate;
+-              }
+-            }
+-          }
+-        }
+-      }
+-
+-      for (const std::string_view marker : markers) {
+-        std::size_t marker_pos = lower_id.find(marker);
+-        while (marker_pos != std::string::npos) {
+-          const std::size_t address_pos = marker_pos + marker.size();
+-          if (address_pos + 12 <= lower_id.size()) {
+-            const std::string candidate = lower_id.substr(address_pos, 12);
+-            if (is_compact_bluetooth_address(candidate)) {
+-              return candidate;
+-            }
+-          }
+-          marker_pos = lower_id.find(marker, marker_pos + marker.size());
+-        }
++      if (auto address = extract_bluetooth_address_from_device_id(id.data())) {
++        return address;
+       }
+     }
+ 
+@@ -976,6 +977,33 @@ extract_bluetooth_address_from_devinst(DEVINST devinst) {
+   return std::nullopt;
+ }
+ 
++std::optional<std::string>
++query_parent_instance_id(HDEVINFO device_set, SP_DEVINFO_DATA &device_info) {
++  static constexpr DEVPROPKEY kParentKey = {
++      {0x4340a6c5, 0x93fa, 0x4706, {0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}},
++      8,
++  };
++  DEVPROPTYPE prop_type = 0;
++  DWORD required = 0;
++  SetupDiGetDevicePropertyW(device_set, &device_info, &kParentKey, &prop_type,
++                            nullptr, 0, &required, 0);
++  if (required == 0 || prop_type != DEVPROP_TYPE_STRING) {
++    return std::nullopt;
++  }
++  std::vector<WCHAR> buffer(required / sizeof(WCHAR) + 1, L'\0');
++  if (!SetupDiGetDevicePropertyW(device_set, &device_info, &kParentKey,
++                                 &prop_type,
++                                 reinterpret_cast<PBYTE>(buffer.data()),
++                                 required, nullptr, 0)) {
++    return std::nullopt;
++  }
++  std::string parent = utf8_from_wide(buffer.data());
++  if (parent.empty()) {
++    return std::nullopt;
++  }
++  return parent;
++}
++
+ std::string device_instance_path(DEVINST devinst) {
+   std::array<char, MAX_DEVICE_ID_LEN> id{};
+   if (CM_Get_Device_IDA(devinst, id.data(), static_cast<ULONG>(id.size()), 0) !=
+@@ -1175,6 +1203,97 @@ find_hid_bluetooth_device(const std::string &address) {
    return std::move(*match);
  }
  
++std::optional<std::string>
++find_bluetooth_hid_instance_path(const std::string &address) {
++  if (!is_bluetooth_address(address)) {
++    return std::nullopt;
++  }
++  if (const auto connected = find_hid_bluetooth_device(address);
++      connected && !connected->instance_path.empty()) {
++    return connected->instance_path;
++  }
++
++  const std::string address_filter = compact_bluetooth_address(address);
++  UniqueDeviceInfoSet device_set(
++      SetupDiGetClassDevsA(nullptr, "HID", nullptr, DIGCF_ALLCLASSES));
++  if (!device_set) {
++    return std::nullopt;
++  }
++
++  for (DWORD index = 0;; ++index) {
++    SP_DEVINFO_DATA device_info{};
++    device_info.cbSize = sizeof(device_info);
++    if (!SetupDiEnumDeviceInfo(device_set.get(), index, &device_info)) {
++      break;
++    }
++
++    std::array<char, MAX_DEVICE_ID_LEN> id{};
++    if (!SetupDiGetDeviceInstanceIdA(device_set.get(), &device_info, id.data(),
++                                     static_cast<DWORD>(id.size()), nullptr)) {
++      continue;
++    }
++    const std::string instance(id.data());
++    const std::string lower = lowercase_ascii(instance);
++    if (lower.rfind(R"(hid\)", 0) != 0 ||
++        lower.find(kBtHidServiceUuid) == std::string::npos ||
++        lower.find("0002054c") == std::string::npos ||
++        (lower.find("0ce6") == std::string::npos &&
++         lower.find("0df2") == std::string::npos)) {
++      continue;
++    }
++
++    std::optional<std::string> compact_address;
++    if (const auto parent =
++            query_parent_instance_id(device_set.get(), device_info)) {
++      compact_address = extract_bluetooth_address_from_device_id(*parent);
++    }
++    if (!compact_address) {
++      compact_address =
++          extract_bluetooth_address_from_devinst(device_info.DevInst);
++    }
++    if (compact_address && *compact_address == address_filter) {
++      return instance;
++    }
++  }
++  return std::nullopt;
++}
++
 +bool bluetooth_device_connected(const std::string &address) {
 +  const auto info=query_bluetooth_device_info(address);
 +  return info && info->fConnected;
@@ -307,10 +496,20 @@ index 3d90890..a14633d 100644
    const bool valid_address = is_bluetooth_address(address);
    const std::string address_filter =
 diff --git a/src/platform/win32/vds_bt.hh b/src/platform/win32/vds_bt.hh
-index 3fa717f..1a30011 100644
+index 3fa717f..b69ad41 100644
 --- a/src/platform/win32/vds_bt.hh
 +++ b/src/platform/win32/vds_bt.hh
-@@ -54,4 +54,8 @@ std::string describe_bluetooth_lookup(const std::string &address);
+@@ -48,10 +48,18 @@ struct HidBluetoothDevice {
+ 
+ std::optional<HidBluetoothDevice>
+ find_hid_bluetooth_device(const std::string &address);
++// Resolves the Bluetooth HID instance path even while the controller is offline,
++// so HidHide can conceal it before Windows exposes a reconnecting device to games.
++std::optional<std::string>
++find_bluetooth_hid_instance_path(const std::string &address);
+ std::vector<HidBluetoothDevice> list_hid_bluetooth_devices();
+ std::vector<HidBluetoothDevice> list_bluetooth_controller_devices();
+ std::string describe_bluetooth_lookup(const std::string &address);
  std::unique_ptr<BluetoothTransport>
  make_hid_bluetooth_transport(const std::string &address);
  
@@ -320,10 +519,10 @@ index 3fa717f..1a30011 100644
 +
  } // namespace vds::win
 diff --git a/src/platform/win32/vds_hidhide.cc b/src/platform/win32/vds_hidhide.cc
-index ba16e6b..f3b4a3e 100644
+index ba16e6b..8d9e3ed 100644
 --- a/src/platform/win32/vds_hidhide.cc
 +++ b/src/platform/win32/vds_hidhide.cc
-@@ -12,6 +12,9 @@
+@@ -12,11 +12,16 @@
  #include <string_view>
  #include <thread>
  #include <vector>
@@ -333,7 +532,14 @@ index ba16e6b..f3b4a3e 100644
  
  #ifndef NOMINMAX
  #define NOMINMAX
-@@ -27,6 +30,8 @@ namespace vds::win::hidhide {
+ #endif
+ #include <windows.h>
++#include <cfgmgr32.h>
++#include <chrono>
+ 
+ #include "unique_handle.hh"
+ #include "vds_log.hh"
+@@ -27,6 +32,8 @@ namespace vds::win::hidhide {
  namespace {
  
  constexpr DWORD kProcessTimeoutMs = 10000;
@@ -342,7 +548,7 @@ index ba16e6b..f3b4a3e 100644
  constexpr std::wstring_view kDefaultCliRelativePath =
      LR"(Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe)";
  
-@@ -267,10 +272,19 @@ std::string run_cli(std::initializer_list<std::wstring> arguments) {
+@@ -267,10 +274,19 @@ std::string run_cli(std::initializer_list<std::wstring> arguments) {
      throw std::runtime_error("failed to read HidHideCLI exit code: " +
                               win32_error_message(GetLastError()));
    }
@@ -362,7 +568,7 @@ index ba16e6b..f3b4a3e 100644
    return output;
  }
  
-@@ -282,8 +296,69 @@ bool device_is_hidden(std::string_view instance_path) {
+@@ -282,8 +298,69 @@ bool device_is_hidden(std::string_view instance_path) {
    return output.find(needle) != std::string::npos;
  }
  
@@ -432,7 +638,7 @@ index ba16e6b..f3b4a3e 100644
  bool provider_available() {
    const std::wstring path = resolve_cli_path();
    return !path.empty() && regular_file_exists(path);
-@@ -307,28 +382,45 @@ void register_daemon() {
+@@ -307,28 +384,45 @@ void register_daemon() {
    }
  }
  
@@ -491,7 +697,7 @@ index ba16e6b..f3b4a3e 100644
      throw;
    }
  
-@@ -342,12 +434,8 @@ DeviceGuard::DeviceGuard(std::string instance_path, Logger &logger)
+@@ -342,12 +436,8 @@ DeviceGuard::DeviceGuard(std::string instance_path, Logger &logger)
  }
  
  DeviceGuard::~DeviceGuard() {
@@ -505,19 +711,133 @@ index ba16e6b..f3b4a3e 100644
      try {
        logger_.log(LogScope::Bluetooth, LogLevel::Info,
                    "HidHide revealed Bluetooth HID device instance=" +
+@@ -370,6 +460,112 @@ DeviceGuard::~DeviceGuard() {
+   }
+ }
+ 
++bool DeviceGuard::matches_instance(std::string_view other) const {
++  std::string left = instance_path_;
++  std::string right(other);
++  lowercase_ascii(left);
++  lowercase_ascii(right);
++  return !left.empty() && left == right;
++}
++
++bool evict_open_handles(const std::string &hid_path,
++                        const std::string &instance_path, Logger &logger) {
++  if (hid_path.empty()) {
++    return true;
++  }
++  const auto probe_exclusive = [&]() -> DWORD {
++    UniqueHandle handle(CreateFileA(
++        hid_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
++        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
++    if (handle) {
++      return ERROR_SUCCESS;
++    }
++    return GetLastError();
++  };
++
++  if (probe_exclusive() != ERROR_SHARING_VIOLATION) {
++    return true;
++  }
++
++  try {
++    logger.log(LogScope::Bluetooth, LogLevel::Warn,
++               "Bluetooth HID device has an open handle in another process; "
++               "restarting HID device node to apply HidHide instance=" +
++                   instance_path);
++  } catch (...) {
++  }
++
++  std::string lower_instance = instance_path;
++  lowercase_ascii(lower_instance);
++  if (lower_instance.rfind(R"(hid\)", 0) == 0) {
++    std::string mutable_id = instance_path;
++    DEVINST devinst = 0;
++    const CONFIGRET locate = CM_Locate_DevNodeA(
++        &devinst, mutable_id.data(), CM_LOCATE_DEVNODE_NORMAL);
++    if (locate == CR_SUCCESS) {
++      const CONFIGRET disabled =
++          CM_Disable_DevNode(devinst, CM_DISABLE_UI_NOT_OK);
++      if (disabled == CR_SUCCESS) {
++        struct EnableGuard {
++          DEVINST node;
++          bool enabled = false;
++          void run() {
++            if (!enabled) {
++              enabled = true;
++              (void)CM_Enable_DevNode(node, 0);
++            }
++          }
++          ~EnableGuard() { run(); }
++        } reenable{devinst};
++
++        Sleep(50);
++        reenable.run();
++
++        const auto deadline =
++            std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
++        while (std::chrono::steady_clock::now() < deadline) {
++          const DWORD status = probe_exclusive();
++          if (status == ERROR_SUCCESS) {
++            try {
++              logger.log(LogScope::Bluetooth, LogLevel::Info,
++                         "Restarted Bluetooth HID device node; external "
++                         "handles cleared instance=" +
++                             instance_path);
++            } catch (...) {
++            }
++            return true;
++          }
++          if (status == ERROR_SHARING_VIOLATION) {
++            break;
++          }
++          Sleep(25);
++        }
++      } else {
++        try {
++          logger.log(LogScope::Bluetooth, LogLevel::Warn,
++                     "HID device node restart declined (CONFIGRET=" +
++                         std::to_string(disabled) +
++                         ") instance=" + instance_path);
++        } catch (...) {
++        }
++      }
++    }
++  }
++
++  if (probe_exclusive() != ERROR_SHARING_VIOLATION) {
++    return true;
++  }
++  try {
++    logger.log(LogScope::Bluetooth, LogLevel::Warn,
++               "Bluetooth HID device is still open in another process after "
++               "HidHide concealment; reconnect the controller with the PS "
++               "button to drop stale handles instance=" +
++                   instance_path);
++  } catch (...) {
++  }
++  return false;
++}
++
+ std::unique_ptr<DeviceGuard> hide_device(std::string instance_path,
+                                          Logger &logger) {
+   return std::make_unique<DeviceGuard>(std::move(instance_path), logger);
 diff --git a/src/platform/win32/vds_hidhide.hh b/src/platform/win32/vds_hidhide.hh
-index 2acbd45..fd5766a 100644
+index 2acbd45..38663ae 100644
 --- a/src/platform/win32/vds_hidhide.hh
 +++ b/src/platform/win32/vds_hidhide.hh
-@@ -4,6 +4,7 @@
+@@ -4,6 +4,8 @@
  
  #include <memory>
  #include <string>
++#include <string_view>
 +#include <mutex>
  
  namespace vds {
  class Logger;
-@@ -14,6 +15,10 @@ namespace vds::win::hidhide {
+@@ -14,6 +16,15 @@ namespace vds::win::hidhide {
  bool provider_available();
  std::string provider_path();
  void register_daemon();
@@ -525,10 +845,22 @@ index 2acbd45..fd5766a 100644
 +void recover_changes();
 +// Explicit user-requested repair; the caller must first release bridge workers.
 +void normalize_inverse_mode();
++// Checks whether another process already holds an open handle to a concealed
++// HID device and attempts a non-destructive HID devnode restart to evict it.
++// Returns true if no external open handle remains.
++bool evict_open_handles(const std::string &hid_path,
++                        const std::string &instance_path, Logger &logger);
  
  class DeviceGuard {
  public:
-@@ -27,6 +32,8 @@ private:
+@@ -23,10 +34,15 @@ public:
+   DeviceGuard(const DeviceGuard &) = delete;
+   DeviceGuard &operator=(const DeviceGuard &) = delete;
+ 
++  const std::string &instance_path() const { return instance_path_; }
++  bool matches_instance(std::string_view other) const;
++
+ private:
    std::string instance_path_;
    Logger &logger_;
    bool hide_added_ = false;
@@ -576,7 +908,7 @@ index 0000000..1a7190f
 +}
 +}
 diff --git a/src/platform/win32/vds_usbip.cc b/src/platform/win32/vds_usbip.cc
-index a50fe74..930a727 100644
+index a50fe74..9c581cd 100644
 --- a/src/platform/win32/vds_usbip.cc
 +++ b/src/platform/win32/vds_usbip.cc
 @@ -1,8 +1,11 @@
@@ -758,7 +1090,7 @@ index a50fe74..930a727 100644
          }
          if (!built.empty()) {
            const std::size_t copy_len =
-@@ -1481,17 +1501,31 @@ bool VirtualPort::Impl::handle_cmd_submit(
+@@ -1481,17 +1501,35 @@ bool VirtualPort::Impl::handle_cmd_submit(
        std::memcpy(bytes.data(), &event, sizeof(event));
        write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_INTERFACE, bytes);
        ret.status = 0;
@@ -781,6 +1113,10 @@ index a50fe74..930a727 100644
 +               wIndex == VDS_USB_HID_INTERFACE && (wValue >> 8) == 3) {
        // HID GET_REPORT (feature). Ask vdsd, which caches/forwards over
        // Bluetooth as needed, then wait for the FEATURE_REPLY frame.
++      {
++        std::lock_guard<std::mutex> lk(demux_mutex);
++        feature_reply_queue.clear();
++      }
        const std::uint8_t report_id = static_cast<std::uint8_t>(wValue & 0xff);
        const std::array<std::uint8_t, 1> request{report_id};
        write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_FEATURE_GET, request);
@@ -795,30 +1131,61 @@ index a50fe74..930a727 100644
          // Never return more than the host asked for. A control-IN reply whose
          // actual_length exceeds the requested wLength is a wire violation that
          // makes usbip-win2 reset the whole TCP connection (dropping every
-@@ -1502,8 +1536,10 @@ bool VirtualPort::Impl::handle_cmd_submit(
+@@ -1502,13 +1540,33 @@ bool VirtualPort::Impl::handle_cmd_submit(
          if (reply_data.size() > wLength) {
            reply_data.resize(wLength);
          }
 +        ret.status = 0;
 +      } else {
 +        ret.status = -32;
++      }
++    } else if (bmRequestType == 0x21 && bRequest == 0x09 &&
++               wIndex == VDS_USB_HID_INTERFACE) {
++      // HID SET_REPORT encodes the report type in the high byte of wValue.
++      // Output reports use the same processing as the interrupt OUT endpoint.
++      const auto report_type = wValue >> 8;
++      if (report_type == 2) {
++        write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_HID_OUT, out_data);
++        ret.status = 0;
++      } else if (report_type == 3) {
++        // Feature 0x08 is part of the host's USB initialization. The
++        // Bluetooth HID transport does not accept the USB request.
++        constexpr std::uint8_t usb_mode_feature = 0x08;
++        if ((wValue & 0xff) == usb_mode_feature && !out_data.empty() &&
++            out_data.front() == usb_mode_feature) {
++          logger.log(LogScope::Usb, LogLevel::Info,
++                     "USB feature 0x08 acknowledged locally");
++        } else {
++          write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_FEATURE_SET, out_data);
++        }
++        ret.status = 0;
++      } else {
++        ret.status = -32; // -EPIPE: unsupported report type.
        }
 -      ret.status = 0;
-     } else if ((bmRequestType & 0x60) == 0x20 && bRequest == 0x09) {
-       // HID SET_REPORT (feature/output via control pipe).
-       write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_FEATURE_SET,
-@@ -1575,8 +1611,8 @@ bool VirtualPort::Impl::handle_cmd_submit(
+-    } else if ((bmRequestType & 0x60) == 0x20 && bRequest == 0x09) {
+-      // HID SET_REPORT (feature/output via control pipe).
+-      write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_FEATURE_SET,
+-                         out_data);
+-      ret.status = 0;
+     } else if ((bmRequestType & 0x60) == 0x20 &&
+                (bmRequestType & 0x1f) == 0x01 &&
+                (bRequest == 0x81 || bRequest == 0x82 || bRequest == 0x83 ||
+@@ -1575,8 +1633,11 @@ bool VirtualPort::Impl::handle_cmd_submit(
      Frame frame;
      if (wait_for_hid_in_frame(frame, 50)) {
        reply_data = frame.payload;
 -    }
 -    ret.status = 0;
++      if (reply_data.size() > static_cast<std::size_t>(cmd.transfer_buffer_length)) {
++        reply_data.resize(static_cast<std::size_t>(cmd.transfer_buffer_length));
++      }
 +      ret.status = 0;
 +    }else ret.status = -19; // Device stopped; never report empty success.
    } else if (cmd.base.ep == kEpHidOut && cmd.base.direction == kDirOut) {
      write_daemon_frame(pipe_server.get(), VDS_FRAME_USB_HID_OUT, out_data);
      ret.status = 0;
-@@ -1706,6 +1742,7 @@ bool VirtualPort::Impl::handle_cmd_submit(
+@@ -1706,6 +1767,7 @@ bool VirtualPort::Impl::handle_cmd_submit(
    if (pace_out || pace_in) {
      PacedReply paced{};
      paced.client = client;
@@ -826,7 +1193,7 @@ index a50fe74..930a727 100644
      const std::size_t data_len = pace_in ? reply_data.size() : 0;
      const std::size_t iso_len =
          reply_iso.size() * sizeof(UsbipIsoPacketDescriptor);
-@@ -1727,6 +1764,9 @@ bool VirtualPort::Impl::handle_cmd_submit(
+@@ -1727,6 +1789,9 @@ bool VirtualPort::Impl::handle_cmd_submit(
            anchor < now - std::chrono::milliseconds(250)) {
          anchor = now; // stream (re)start: first URB completes now
        }
@@ -863,7 +1230,7 @@ index a951df6..91241d5 100644
  using vds::win::win32_error_message;
  
 diff --git a/src/platform/win32/vdsd.cc b/src/platform/win32/vdsd.cc
-index 34839ba..52c7e80 100644
+index 34839ba..e082392 100644
 --- a/src/platform/win32/vdsd.cc
 +++ b/src/platform/win32/vdsd.cc
 @@ -1,3 +1,4 @@
@@ -1051,7 +1418,33 @@ index 34839ba..52c7e80 100644
    }
  }
  
-@@ -858,10 +924,12 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+@@ -822,8 +888,14 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+       const bool active = event.altsetting != 0;
+       bool active_audio_in_release = false;
+       vds::BtInitReport report{};
++      vds::BtStateReport state_report{};
+       {
+         std::lock_guard guard(state.mutex);
++        // Enumeration selects alternate setting zero even when capture has
++        // never opened. Do not push a microphone state change in that case.
++        if (!active && !state.audio_in_stream_active) {
++          return;
++        }
+         if (active) {
+           state.audio_in_stream_active = true;
+         } else {
+@@ -833,10 +905,6 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+         state.mic_decoder = vds::MicAudioDecoder{};
+         state.output_state.set_headset_mic_plugged(state.headset_mic_plugged);
+         report = state.output_state.build_bt_mic_report(active);
+-      }
+-      vds::BtStateReport state_report{};
+-      {
+-        std::lock_guard guard(state.mutex);
+         state_report = state.output_state.build_bt_mic_state_report(
+             active, state.mic_muted);
+       }
+@@ -858,10 +926,12 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
    }
  
    if (frame.header.type == VDS_FRAME_USB_HID_OUT) {
@@ -1065,7 +1458,7 @@ index 34839ba..52c7e80 100644
        if (applied && (state.audio_out_stream_active || state.waveout_active)) {
          state.output_state.set_audio_out_stream_active(
              true, state.waveout_active ? !state.waveout_speaker_selected
-@@ -874,6 +942,7 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+@@ -874,6 +944,7 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
      if (!frame.payload.empty()) {
        message += " report_id=" + std::to_string(frame.payload[0]);
      }
@@ -1073,7 +1466,33 @@ index 34839ba..52c7e80 100644
      logger.log(vds::LogScope::Usb, vds::LogLevel::Info, message);
      if (applied) {
        send_bt_state_if_changed(bluetooth, state, logger, bluetooth_mutex);
-@@ -1033,6 +1102,7 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+@@ -907,6 +978,12 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+         vds::win::write_handle_frame(virtual_device,
+                                      VDS_FRAME_USB_FEATURE_REPLY, *report,
+                                      "virtual", handle_io_cancellation());
++      } else {
++        // Reply immediately with an empty frame so USB/IP stalls the control
++        // request instead of blocking the entire session for 500 ms.
++        vds::win::write_handle_frame(virtual_device,
++                                     VDS_FRAME_USB_FEATURE_REPLY, {},
++                                     "virtual", handle_io_cancellation());
+       }
+       logger.log(
+           vds::LogScope::Usb, vds::LogLevel::Info,
+@@ -916,6 +993,12 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
+       logger.log(vds::LogScope::Usb, vds::LogLevel::Warn,
+                  "feature get report_id=" + std::to_string(report_id) +
+                      " failed: " + error.what());
++      try {
++        vds::win::write_handle_frame(virtual_device,
++                                     VDS_FRAME_USB_FEATURE_REPLY, {},
++                                     "virtual", handle_io_cancellation());
++      } catch (...) {
++      }
+     }
+     return;
+   }
+@@ -1033,6 +1116,7 @@ void handle_virtual_frame(HANDLE virtual_device, BluetoothTransport &bluetooth,
    if (frame.header.type != VDS_FRAME_USB_AUDIO_OUT) {
      return;
    }
@@ -1081,7 +1500,7 @@ index 34839ba..52c7e80 100644
  
    const auto audio_start = Clock::now();
    const auto peaks = pcm_channel_peaks(frame.payload);
-@@ -1265,6 +1335,7 @@ void handle_bluetooth_frame(HANDLE virtual_device,
+@@ -1265,6 +1349,7 @@ void handle_bluetooth_frame(HANDLE virtual_device,
          return;
        }
        if (pcm) {
@@ -1089,7 +1508,7 @@ index 34839ba..52c7e80 100644
          for (std::size_t offset = 0; offset + 3 < pcm->size();
               offset += 2 * sizeof(std::int16_t)) {
            (*pcm)[offset + 0] = (*pcm)[offset + 2];
-@@ -1305,8 +1376,17 @@ void handle_bluetooth_frame(HANDLE virtual_device,
+@@ -1305,8 +1390,17 @@ void handle_bluetooth_frame(HANDLE virtual_device,
        return;
      }
  
@@ -1108,7 +1527,7 @@ index 34839ba..52c7e80 100644
        vds::win::write_handle_frame(virtual_device, VDS_FRAME_USB_HID_IN,
                                     *report, "virtual",
                                     handle_io_cancellation());
-@@ -1357,6 +1437,7 @@ void handle_bluetooth_frame(HANDLE virtual_device,
+@@ -1357,6 +1451,7 @@ void handle_bluetooth_frame(HANDLE virtual_device,
          }
          state.mute_button_down = mute_button_down;
          mic_muted = state.mic_muted;
@@ -1116,7 +1535,7 @@ index 34839ba..52c7e80 100644
          send_mic_state = mic_mute_changed ||
                           (headset_mic_changed && state.audio_in_stream_active);
          if (send_mic_state) {
-@@ -1531,7 +1612,6 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1531,7 +1626,6 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
    Clock::time_point scheduled_send_time{};
    Clock::time_point send_time{};
    vds::AudioChunk sent_audio_chunk{};
@@ -1124,7 +1543,7 @@ index 34839ba..52c7e80 100644
    bool have_sent_audio_chunk = false;
    bool audio_route_deactivated = false;
  
-@@ -1563,7 +1643,8 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1563,7 +1657,8 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
          chunk.has_haptics_signal = false;
          has_signal = chunk.has_signal;
          packet = state.haptics_builder.build_packet(
@@ -1134,7 +1553,7 @@ index 34839ba..52c7e80 100644
              state.waveout_active ? !state.waveout_speaker_selected
                                   : state.headset_plugged);
          sending_concealment = true;
-@@ -1622,12 +1703,7 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1622,12 +1717,7 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
            state.next_haptics_send_time = {};
            state.last_audio_chunk.reset();
  
@@ -1148,7 +1567,7 @@ index 34839ba..52c7e80 100644
            audio_route_deactivated = true;
          }
          state.next_haptics_send_time = {};
-@@ -1661,7 +1737,7 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1661,7 +1751,7 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
          ++state.audio_stale_dropped_count;
          ++stale_dropped_now;
        }
@@ -1157,7 +1576,7 @@ index 34839ba..52c7e80 100644
        has_signal = chunk.has_signal;
        has_haptics_signal = chunk.has_haptics_signal;
        vds::HapticsChunk haptics = chunk.haptics;
-@@ -1675,8 +1751,9 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1675,8 +1765,9 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
                                       ? !state.waveout_speaker_selected
                                       : state.headset_plugged;
        packet = state.haptics_builder.build_packet(haptics, chunk.speaker,
@@ -1169,7 +1588,7 @@ index 34839ba..52c7e80 100644
        sent_audio_chunk = chunk;
        have_sent_audio_chunk = true;
        scheduled_send_time = state.next_haptics_send_time == Clock::time_point{}
-@@ -1688,27 +1765,26 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1688,27 +1779,26 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
    }
  
    if (audio_route_deactivated) {
@@ -1206,7 +1625,7 @@ index 34839ba..52c7e80 100644
        if (sending_keepalive) {
          ++state.audio_keepalive_blocked_count;
        } else {
-@@ -1746,10 +1822,6 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
+@@ -1746,10 +1836,6 @@ Clock::duration flush_pending_audio_chunk(BluetoothTransport &bluetooth,
  
    {
      std::lock_guard guard(state.mutex);
@@ -1217,7 +1636,7 @@ index 34839ba..52c7e80 100644
      pending_after_pop = state.pending_audio_chunks.size();
      if (pending_after_pop == 0) {
        state.audio_jitter_buffer_start = {};
-@@ -2034,6 +2106,116 @@ void bluetooth_to_virtual_loop(BluetoothTransport &bluetooth,
+@@ -2034,12 +2120,126 @@ void bluetooth_to_virtual_loop(BluetoothTransport &bluetooth,
    }
  }
  
@@ -1263,15 +1682,18 @@ index 34839ba..52c7e80 100644
 +
 +// Included inside the daemon namespace to share transport and telemetry helpers.
 +void run_xbox_session(const std::string& address, vds::Logger& logger,
-+                      std::atomic_bool& stop) {
++                      std::atomic_bool& stop, bool hidhide_already_held=false) {
 +  ds5link::XboxTarget xbox;
 +  ds5link::InputProcessor input_processor;
 +  std::string error;
 +  auto device=find_connected_bluetooth_device(address,&error);
 +  if(!device)throw std::runtime_error(error);
-+  auto hidden=vds::win::hidhide::hide_device(device->instance_path,logger);
++  std::unique_ptr<vds::win::hidhide::DeviceGuard> hidden;
++  if(!hidhide_already_held)hidden=vds::win::hidhide::hide_device(device->instance_path,logger);
++  const bool exclusive_ok=vds::win::hidhide::evict_open_handles(device->path,device->instance_path,logger);
 +  auto bluetooth=make_hid_bluetooth_transport(address);
 +  g_telemetry.clear();
++  {std::lock_guard lock(g_telemetry.mutex);g_telemetry.physical_visible=!exclusive_ok;}
 +  ds5link::effects::runtime::clear_status();
 +  ds5link::effects::Session effects;
 +  std::mutex output_mutex,bluetooth_write_mutex;
@@ -1334,15 +1756,42 @@ index 34839ba..52c7e80 100644
  void run_bridge_session(const std::string &device_address,
                          const std::string &virtual_device,
                          const vds::ControllerConfig *selected_config,
-@@ -2064,6 +2246,7 @@ void run_bridge_session(const std::string &device_address,
+                         vds::Logger &logger,
+                         std::atomic_bool *session_stop_requested = nullptr,
+-                        const std::atomic_uint32_t *trace_flags = nullptr) {
++                        const std::atomic_uint32_t *trace_flags = nullptr,
++                        bool hidhide_already_held = false) {
+   if (selected_config == nullptr) {
+     throw std::runtime_error("Windows bridge session requires config");
+   }
+@@ -2056,14 +2256,24 @@ void run_bridge_session(const std::string &device_address,
+     throw std::runtime_error("failed to open Bluetooth controller: " +
+                              discovery_error);
+   }
+-  std::unique_ptr<vds::win::hidhide::DeviceGuard> hidden_device =
+-      vds::win::hidhide::hide_device(device->instance_path, logger);
++  std::unique_ptr<vds::win::hidhide::DeviceGuard> hidden_device;
++  if (!hidhide_already_held) {
++    hidden_device =
++        vds::win::hidhide::hide_device(device->instance_path, logger);
++  }
++  const bool exclusive_ok = vds::win::hidhide::evict_open_handles(
++      device->path, device->instance_path, logger);
+   std::unique_ptr<BluetoothTransport> bluetooth =
+       make_hid_bluetooth_transport(device_address);
+   std::unique_ptr<vds::win::usbip::VirtualPort> virtual_port =
        vds::win::usbip::open_virtual_port(profile, selected_config->ports[0],
                                           logger);
    BridgeState state;
 +  g_telemetry.clear();
++  {
++    std::lock_guard lock(g_telemetry.mutex);
++    g_telemetry.physical_visible = !exclusive_ok;
++  }
    std::mutex bluetooth_mutex;
    UniqueHandle virtual_device_handle = open_device(virtual_port->pipe_path());
    std::atomic_bool bridge_restart_requested = false;
-@@ -2076,6 +2259,21 @@ void run_bridge_session(const std::string &device_address,
+@@ -2076,6 +2286,21 @@ void run_bridge_session(const std::string &device_address,
          std::this_thread::sleep_for(std::chrono::milliseconds(100));
        }
        if (g_stop_requested.load() || session_stop_requested->load()) {
@@ -1364,7 +1813,7 @@ index 34839ba..52c7e80 100644
          request_bridge_restart(virtual_device_handle.get(), bluetooth.get(),
                                 bridge_restart_requested);
        }
-@@ -2103,6 +2301,30 @@ void run_bridge_session(const std::string &device_address,
+@@ -2103,6 +2328,30 @@ void run_bridge_session(const std::string &device_address,
               "Windows bridge started virtual=" + virtual_device +
                   " bluetooth=" + bluetooth->description());
  
@@ -1395,7 +1844,7 @@ index 34839ba..52c7e80 100644
    std::thread to_bluetooth([&] {
      try {
        virtual_to_bluetooth_loop(virtual_device_handle.get(), *bluetooth, state,
-@@ -2153,6 +2375,8 @@ void run_bridge_session(const std::string &device_address,
+@@ -2153,6 +2402,8 @@ void run_bridge_session(const std::string &device_address,
    to_virtual.join();
    audio_flush.join();
    bridge_restart_requested = true;
@@ -1404,7 +1853,7 @@ index 34839ba..52c7e80 100644
    if (stop_monitor.joinable()) {
      stop_monitor.join();
    }
-@@ -2168,297 +2392,10 @@ struct BridgeWorker {
+@@ -2168,297 +2419,10 @@ struct BridgeWorker {
    std::thread thread;
    std::atomic_bool stop_requested = false;
    std::atomic_bool done = false;
@@ -1704,12 +2153,13 @@ index 34839ba..52c7e80 100644
  
  bool worker_is_connected(const BridgeWorker &worker) {
    return !worker.done.load() && !worker.stop_requested.load();
-@@ -2518,14 +2455,17 @@ void run_configured_bridge_worker(vds::ControllerConfig config,
+@@ -2518,15 +2482,19 @@ void run_configured_bridge_worker(vds::ControllerConfig config,
                                    std::atomic_bool &stop_requested,
                                    std::atomic_bool &done,
                                    std::string &last_error,
 -                                  const std::atomic_uint32_t &trace_flags) {
-+                                  const std::atomic_uint32_t &trace_flags, bool xbox_mode) {
++                                  const std::atomic_uint32_t &trace_flags, bool xbox_mode,
++                                  bool hidhide_already_held = false) {
    try {
 +    TimerResolutionGuard timer_resolution(kWindowsTimerResolutionMs);
      if (config.ports.size() != 1) {
@@ -1718,13 +2168,26 @@ index 34839ba..52c7e80 100644
      const std::string virtual_device =
          vds::win::usbip::endpoint_for_port(config.ports[0]);
 -    run_bridge_session(device_address, virtual_device, &config, logger,
+-                       &stop_requested, &trace_flags);
 +    if(xbox_mode && device_address.rfind("usb:",0)==0)run_usb_xbox_session(device_address.substr(4),logger,stop_requested);
-+    else if(xbox_mode)run_xbox_session(device_address,logger,stop_requested);
++    else if(xbox_mode)run_xbox_session(device_address,logger,stop_requested,hidhide_already_held);
 +    else run_bridge_session(device_address, virtual_device, &config, logger,
-                        &stop_requested, &trace_flags);
++                       &stop_requested, &trace_flags, hidhide_already_held);
      if (!g_stop_requested && !stop_requested.load()) {
        last_error = "bridge session ended";
-@@ -2550,7 +2490,8 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+       logger.log(vds::LogScope::Daemon, vds::LogLevel::Warn,
+@@ -2545,12 +2513,19 @@ void run_configured_bridge_worker(vds::ControllerConfig config,
+ }
+ 
+ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
++  // Declared before workers so all worker threads finish before HidHide cleanup.
++  std::unique_ptr<vds::win::hidhide::DeviceGuard> standby_hidhide;
++  std::string last_known_bt_address;
++  std::string last_known_bt_instance;
++  std::string standby_hidhide_warned_error;
++  Clock::time_point standby_hidhide_retry_after{};
+   std::vector<std::unique_ptr<BridgeWorker>> workers;
+   std::vector<vds::VdsdWorkerFailureBackoff> worker_failure_backoffs;
    std::vector<std::string> discovery_warned_states;
    std::vector<std::string> no_port_warned_addresses;
    std::vector<std::string> port_binding_warned_states;
@@ -1734,7 +2197,7 @@ index 34839ba..52c7e80 100644
    UniqueHandle retry_timer(CreateWaitableTimerExA(
        nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
        TIMER_MODIFY_STATE | SYNCHRONIZE));
-@@ -2565,8 +2506,52 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2565,8 +2540,95 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
    std::atomic_uint32_t trace_flags = 0;
    bool reload_requested = false;
    bool scan_requested = true;
@@ -1775,6 +2238,49 @@ index 34839ba..52c7e80 100644
 +  bool dependency_unavailable=false;
 +  bool recovering=false;
 +  auto disconnect_in_progress=[&]{return pending_disconnect.has_value() || disconnect_task.valid();};
++  auto release_standby_hidhide=[&]{
++    if(!workers.empty() || !standby_hidhide)return;
++    standby_hidhide.reset();
++    standby_hidhide_warned_error.clear();
++    standby_hidhide_retry_after={};
++  };
++  auto ensure_standby_hidhide=[&](const std::string& address, std::optional<std::string> known_instance)->bool{
++    if(known_instance && !known_instance->empty()) {
++      last_known_bt_address=address;
++      last_known_bt_instance=*known_instance;
++    } else if(address==last_known_bt_address && !last_known_bt_instance.empty()) {
++      known_instance=last_known_bt_instance;
++    } else {
++      known_instance=vds::win::find_bluetooth_hid_instance_path(address);
++      if(known_instance && !known_instance->empty()) {
++        last_known_bt_address=address;
++        last_known_bt_instance=*known_instance;
++      }
++    }
++    if(!known_instance || known_instance->empty())return false;
++    if(standby_hidhide && standby_hidhide->matches_instance(*known_instance))return true;
++    if(!workers.empty())return false;
++    if(standby_hidhide) {
++      standby_hidhide.reset();
++      standby_hidhide_warned_error.clear();
++    }
++    if(Clock::now()<standby_hidhide_retry_after)return false;
++    try {
++      standby_hidhide=vds::win::hidhide::hide_device(*known_instance,logger);
++      standby_hidhide_warned_error.clear();
++      standby_hidhide_retry_after={};
++      return true;
++    } catch(const std::exception& error) {
++      standby_hidhide_retry_after=Clock::now()+std::chrono::seconds(2);
++      const std::string detail=error.what();
++      if(standby_hidhide_warned_error!=detail) {
++        standby_hidhide_warned_error=detail;
++        logger.log(vds::LogScope::Bluetooth,vds::LogLevel::Warn,
++                   "standby HidHide concealment deferred: "+detail);
++      }
++      return false;
++    }
++  };
 +  auto queue_bluetooth_disconnect=[&](std::string address, DisconnectReason reason){
 +    disconnect_reason=reason;
 +    pending_disconnect=std::move(address);
@@ -1787,7 +2293,7 @@ index 34839ba..52c7e80 100644
    logger.log(vds::LogScope::Daemon, vds::LogLevel::Info,
               "Windows bridge supervisor started pipe=" + options.pipe);
  
-@@ -2596,6 +2581,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2596,6 +2658,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
    };
  
    while (!g_stop_requested) {
@@ -1795,7 +2301,7 @@ index 34839ba..52c7e80 100644
      bool worker_removed = false;
      for (auto worker = workers.begin(); worker != workers.end();) {
        if ((*worker)->done.load()) {
-@@ -2603,6 +2589,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2603,6 +2666,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
            (*worker)->thread.join();
          }
          if (!(*worker)->last_error.empty()) {
@@ -1803,7 +2309,7 @@ index 34839ba..52c7e80 100644
            vds::record_vdsd_worker_failure(
                worker_failure_backoffs, (*worker)->address,
                Clock::now() + kBridgeWorkerFailureRetryDelay);
-@@ -2610,13 +2597,41 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2610,13 +2674,44 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
          worker = workers.erase(worker);
          worker_removed = true;
        } else {
@@ -1819,7 +2325,10 @@ index 34839ba..52c7e80 100644
        }
      }
      if (worker_removed) {
-+      if(workers.empty())g_telemetry.clear();
++      if(workers.empty()){
++        g_telemetry.clear();
++        if(!bridge_enabled || !blocked_reason.empty())release_standby_hidhide();
++      }
        scan_requested = true;
      }
  
@@ -1832,7 +2341,7 @@ index 34839ba..52c7e80 100644
 +    }
 +    if(pending_disconnect && workers.empty() && !disconnect_task.valid()) {
 +      const auto target=*pending_disconnect;pending_disconnect.reset();disconnected_address=target;
-+      if(std::filesystem::exists(options.db_path+".hidhide-recovery.json")) {
++      if(!standby_hidhide && std::filesystem::exists(options.db_path+".hidhide-recovery.json")) {
 +        last_error="HidHide recovery is pending; Bluetooth disconnect cancelled";disconnect_failed=true;
 +      }else{
 +        disconnect_task=std::async(std::launch::async,[target]{
@@ -1845,7 +2354,7 @@ index 34839ba..52c7e80 100644
      if (reload_requested) {
        scan_requested = true;
      }
-@@ -2628,24 +2643,68 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2628,24 +2723,68 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
        scan_requested = true;
      }
  
@@ -1917,12 +2426,32 @@ index 34839ba..52c7e80 100644
                detail = kWindowsVirtualPortProviderUnavailable;
              } else {
                detail = kWindowsHidHideProviderUnavailable;
-@@ -2664,13 +2723,14 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2664,13 +2803,34 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
          }
  
          const std::vector<HidBluetoothDevice> hid_devices =
 -            list_hid_bluetooth_devices();
 +            bridge_enabled && !disconnect_in_progress() && workers.empty() && usb_devices.empty() && blocked_reason.empty()?list_hid_bluetooth_devices():std::vector<HidBluetoothDevice>{};
++
++        // Keep the configured Bluetooth DualSense concealed across offline,
++        // idle-disconnect, and reconnect transitions while emulation is enabled,
++        // so a running game never sees the raw Bluetooth HID device arrive.
++        const bool want_standby_hidhide =
++            bridge_enabled && blocked_reason.empty() && usb_devices.empty() &&
++            db.controllers.size() == 1 && vds::win::hidhide::provider_available();
++        if (!want_standby_hidhide) {
++          release_standby_hidhide();
++        } else if (workers.empty()) {
++          const auto &target_address = db.controllers.front().address;
++          std::optional<std::string> known_instance;
++          if (const auto connected = find_connected_bluetooth_device(
++                  target_address, hid_devices)) {
++            if (!connected->instance_path.empty()) {
++              known_instance = connected->instance_path;
++            }
++          }
++          (void)ensure_standby_hidhide(target_address, known_instance);
++        }
  
          for (const auto &worker : workers) {
            const bool stale = vds::vdsd_worker_config_is_stale(
@@ -1935,7 +2464,7 @@ index 34839ba..52c7e80 100644
              logger.log(
                  vds::LogScope::Daemon, vds::LogLevel::Info,
                  "Windows bridge worker retiring address=" + worker->address +
-@@ -2688,6 +2748,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2688,6 +2848,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
          }
  
          for (const auto &config : db.controllers) {
@@ -1943,7 +2472,7 @@ index 34839ba..52c7e80 100644
            if (!vds::consume_vdsd_worker_retry(worker_failure_backoffs,
                                                config.address, Clock::now())) {
              continue;
-@@ -2727,7 +2788,8 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2727,7 +2888,8 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
            vds::forget_vdsd_warning_state(port_binding_warned_states,
                                           config.address);
            std::string discovery_error;
@@ -1953,7 +2482,7 @@ index 34839ba..52c7e80 100644
                config.address, hid_devices, &discovery_error);
            if (!connected_device) {
              if (vds::remember_vdsd_warning_state(
-@@ -2743,7 +2805,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2743,7 +2905,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
            const vds::VdsdWorkerLaunchDecision launch =
                vds::select_vdsd_worker_launch_decision(
                    config, available_virtual_ports(), reserved_ports,
@@ -1962,21 +2491,31 @@ index 34839ba..52c7e80 100644
                    reserved_device_addresses);
            if (launch.status ==
                vds::VdsdWorkerLaunchStatus::VirtualPortProviderUnavailable) {
-@@ -2785,11 +2847,11 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2782,14 +2944,21 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+             throw std::runtime_error("failed to create worker event: " +
+                                      win32_error_message(GetLastError()));
+           }
++          const bool hidhide_held =
++              !usb_source && connected_device &&
++              !connected_device->instance_path.empty() &&
++              ensure_standby_hidhide(config.address,
++                                     connected_device->instance_path);
            BridgeWorker *worker_ptr = worker.get();
            worker->thread = std::thread([worker_config = launch.config,
                                          device_address = launch.device_address,
 -                                        &logger, worker_ptr, &trace_flags] {
-+                                        &logger, worker_ptr, &trace_flags, xbox_mode=(mode=="xbox")] {
++                                        &logger, worker_ptr, &trace_flags, xbox_mode=(mode=="xbox"),
++                                        hidhide_held] {
              run_configured_bridge_worker(worker_config, device_address, logger,
                                           worker_ptr->stop_requested,
                                           worker_ptr->done,
 -                                         worker_ptr->last_error, trace_flags);
-+                                         worker_ptr->last_error, trace_flags, xbox_mode);
++                                         worker_ptr->last_error, trace_flags, xbox_mode,
++                                         hidhide_held);
              SetEvent(worker_ptr->done_event.get());
            });
            logger.log(
-@@ -2814,7 +2876,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2814,7 +2983,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
      }
  
      const auto now = Clock::now();
@@ -1985,7 +2524,7 @@ index 34839ba..52c7e80 100644
      if (!worker_failure_backoffs.empty()) {
        const auto next_retry = std::min_element(
            worker_failure_backoffs.begin(), worker_failure_backoffs.end(),
-@@ -2824,7 +2886,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2824,7 +2993,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
        if (next_retry != worker_failure_backoffs.end()) {
          if (next_retry->retry_after <= now) {
            scan_requested = true;
@@ -1994,7 +2533,7 @@ index 34839ba..52c7e80 100644
          }
          retry_after =
              retry_after
-@@ -2879,6 +2941,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2879,6 +3048,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
        wait_handles.push_back(target.handle);
      }
  
@@ -2002,7 +2541,7 @@ index 34839ba..52c7e80 100644
      const DWORD wait_result =
          WaitForMultipleObjects(static_cast<DWORD>(wait_handles.size()),
                                 wait_handles.data(), FALSE, INFINITE);
-@@ -2898,7 +2961,179 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+@@ -2898,7 +3068,181 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
        g_stop_requested = true;
        break;
      case WaitKind::Control:
@@ -2104,6 +2643,7 @@ index 34839ba..52c7e80 100644
 +                if(enable)std::filesystem::remove(paused_path);
 +                else {std::ofstream file(paused_path);file<<"paused\n";if(!file)throw std::runtime_error("Cannot save bridge state");}
 +                bridge_enabled=enable;scan_requested=true;disconnect_failed=false;last_error.clear();
++                if(!enable)release_standby_hidhide();
 +                if(!disconnect_in_progress()) {
 +                  bluetooth_disconnected=false;disconnect_reason.reset();recovering=false;
 +                }
@@ -2113,22 +2653,23 @@ index 34839ba..52c7e80 100644
 +                worker_failure_backoffs.clear();last_error.clear();scan_requested=true;
 +                bluetooth_disconnected=false;disconnect_reason.reset();recovering=false;
 +              } else if(action=="selectController") {
-+                if(bridge_enabled || !workers.empty() || std::filesystem::exists(options.db_path+".hidhide-recovery.json"))throw std::runtime_error("Pause and recover before changing controller");
++                if(bridge_enabled || !workers.empty() || standby_hidhide || std::filesystem::exists(options.db_path+".hidhide-recovery.json"))throw std::runtime_error("Pause and recover before changing controller");
 +                auto targets=list_windows_controller_targets();
 +                targets.erase(std::remove_if(targets.begin(),targets.end(),[](const auto& t){return t.profile!=vds::ControllerProfile::Ds5 || !t.online;}),targets.end());
 +                if(targets.size()!=1)throw std::runtime_error("Connect exactly one ordinary DualSense before selecting it");
 +                vds::update_config_db(options.db_path,[&](auto& db){db.controllers.clear();vds::upsert_controller_config(db,{targets.front().address,vds::ControllerProfile::Ds5,{0}});});
++                last_known_bt_address.clear();last_known_bt_instance.clear();
 +                last_error.clear();scan_requested=true;
 +              } else if(action=="normalizeHidHide") {
-+                if(bridge_enabled || !workers.empty() || pending_disconnect || disconnect_task.valid())throw std::runtime_error("Pause emulation before HidHide repair");
++                if(bridge_enabled || !workers.empty() || standby_hidhide || pending_disconnect || disconnect_task.valid())throw std::runtime_error("Pause emulation before HidHide repair");
 +                vds::win::hidhide::normalize_inverse_mode();
 +                last_error.clear();worker_failure_backoffs.clear();scan_requested=true;
 +                logger.log(vds::LogScope::Daemon,vds::LogLevel::Info,"HidHide inverse application mode disabled by explicit owner request");
 +              } else if(action=="recover") {
-+                if(!workers.empty() || bridge_enabled)throw std::runtime_error("Pause emulation before recovery");
++                if(!workers.empty() || bridge_enabled || standby_hidhide)throw std::runtime_error("Pause emulation before recovery");
 +                vds::win::hidhide::recover_changes();last_error.clear();
 +              } else if(action!="getState" && action!="hello" && action!="getDiagnostics")throw std::runtime_error("UNKNOWN_COMMAND");
-+              const bool recovery_pending=workers.empty() && std::filesystem::exists(options.db_path+".hidhide-recovery.json");
++              const bool recovery_pending=workers.empty() && !standby_hidhide && std::filesystem::exists(options.db_path+".hidhide-recovery.json");
 +              if(recovery_pending && !bridge_enabled)last_error="HidHide recovery pending. Retry recovery before exiting.";
 +              nlohmann::json state;
 +              state["recoveryPending"]=recovery_pending;
@@ -2140,7 +2681,7 @@ index 34839ba..52c7e80 100644
 +                  last_error.clear();disconnect_failed=false;recovering=false;
 +                  bluetooth_disconnected=false;disconnect_reason.reset();
 +                }
-+                state["state"]=disconnect_in_progress() || (!bridge_enabled && !workers.empty())?"Stopping":!bridge_enabled?((disconnect_failed || recovery_pending)?"Error":"Paused"):!blocked_reason.empty()?(blocked_reason=="USB"?"Wired":"Conflict"):active?"Active":!workers.empty()?"Connecting":last_error.empty()?"Waiting":"Error";
++                state["state"]=disconnect_in_progress() || (!bridge_enabled && (!workers.empty() || standby_hidhide))?"Stopping":!bridge_enabled?((disconnect_failed || recovery_pending)?"Error":"Paused"):!blocked_reason.empty()?(blocked_reason=="USB"?"Wired":"Conflict"):active?"Active":!workers.empty()?"Connecting":last_error.empty()?"Waiting":"Error";
 +                state["batteryPercent"]=g_telemetry.battery?nlohmann::json(*g_telemetry.battery):nlohmann::json(nullptr);
 +                state["physicalVisible"]=g_telemetry.physical_visible;state["charging"]=g_telemetry.charging;state["muted"]=g_telemetry.muted;state["headphones"]=g_telemetry.headphones;
 +                state["microphoneActive"]=g_telemetry.last_mic!=Clock::time_point{} && now-g_telemetry.last_mic<std::chrono::seconds(1);
@@ -2168,7 +2709,7 @@ index 34839ba..52c7e80 100644
 +                reason=*disconnect_reason==DisconnectReason::IdleTimeout?"idle_timeout":"manual_disconnect";
 +              else if(phase=="Error")reason="connection_error";
 +              state["reasonCode"]=reason;
-+              state["error"]=!blocked_reason.empty()?(blocked_reason=="USB"?"Подключён USB DualSense. Эмуляция приостановлена.":"DSX запущен. Эмуляция приостановлена до его закрытия."):state["state"]=="Active"?"":last_error;if(state["state"]=="Active" && state["physicalVisible"]==true)state["error"]="Xbox работает по USB. DualSense также виден игре: HidHide содержит настройки других устройств.";state["usbConnected"]=usb_connected;state["transport"]=usb_connected?"USB":"Bluetooth";state["rssi"]=nullptr;
++              state["error"]=!blocked_reason.empty()?(blocked_reason=="USB"?"Подключён USB DualSense. Эмуляция приостановлена.":"DSX запущен. Эмуляция приостановлена до его закрытия."):state["state"]=="Active"?"":last_error;if(state["state"]=="Active" && state["physicalVisible"]==true)state["error"]=usb_connected?"Xbox работает по USB. DualSense также виден игре: HidHide содержит настройки других устройств.":"Запущенная игра всё ещё держит Bluetooth-геймпад напрямую. Выключите и снова включите геймпад кнопкой PS.";state["usbConnected"]=usb_connected;state["transport"]=usb_connected?"USB":"Bluetooth";state["rssi"]=nullptr;
 +              if(action=="getDiagnostics") {
 +                std::ifstream file(options.log_path);std::deque<std::string> lines;std::string line;std::size_t bytes=0;
 +                while(std::getline(file,line)){if(line.size()>1024)line.resize(1024);lines.push_back(line);bytes+=line.size();while(lines.size()>256 || bytes>8192){bytes-=lines.front().size();lines.pop_front();}}
@@ -2182,7 +2723,15 @@ index 34839ba..52c7e80 100644
          std::uint32_t current_trace_flags = trace_flags.load();
          const std::string reply = handle_supervisor_control_command(
              command, workers, options.db_path, current_trace_flags,
-@@ -2935,6 +3170,7 @@ int run_windows_daemon(int argc, char **argv, bool service_mode) {
+@@ -2925,6 +3269,7 @@ void run_bridge_supervisor(const Options &options, vds::Logger &logger) {
+       worker->thread.join();
+     }
+   }
++  standby_hidhide.reset();
+   logger.log(vds::LogScope::Daemon, vds::LogLevel::Info,
+              "Windows bridge supervisor stopped");
+ }
+@@ -2935,6 +3280,7 @@ int run_windows_daemon(int argc, char **argv, bool service_mode) {
    try {
      g_stop_requested = false;
      const Options options = parse_platform_args(argc, argv);
@@ -2190,7 +2739,7 @@ index 34839ba..52c7e80 100644
      UniqueHandle stop_event(CreateEventA(nullptr, TRUE, FALSE, nullptr));
      if (!stop_event) {
        throw std::runtime_error("failed to create stop event: " +
-@@ -2946,26 +3182,29 @@ int run_windows_daemon(int argc, char **argv, bool service_mode) {
+@@ -2946,26 +3292,29 @@ int run_windows_daemon(int argc, char **argv, bool service_mode) {
      }
  
      vds::Logger logger(options.log_path);
@@ -2234,7 +2783,7 @@ index 34839ba..52c7e80 100644
        if (service_mode) {
          update_service_status(SERVICE_RUNNING);
          logger.log(vds::LogScope::Daemon, vds::LogLevel::Info,
-@@ -3011,7 +3250,7 @@ void WINAPI service_main(DWORD argc, LPSTR *argv) {
+@@ -3011,7 +3360,7 @@ void WINAPI service_main(DWORD argc, LPSTR *argv) {
  
    update_service_status(SERVICE_START_PENDING, ERROR_SUCCESS, 5000);
    g_service_exit_code = static_cast<DWORD>(
@@ -2243,7 +2792,7 @@ index 34839ba..52c7e80 100644
    update_service_status(SERVICE_STOPPED, g_service_exit_code == 0
                                               ? ERROR_SUCCESS
                                               : ERROR_SERVICE_SPECIFIC_ERROR);
-@@ -3035,6 +3274,7 @@ bool dispatch_service_if_needed() {
+@@ -3035,6 +3384,7 @@ bool dispatch_service_if_needed() {
  }
  
  int main(int argc, char **argv) {
@@ -2756,10 +3305,10 @@ index 0000000..dbcc083
 +}
 diff --git a/tests/hid_probe.cc b/tests/hid_probe.cc
 new file mode 100644
-index 0000000..20faac6
+index 0000000..cf63c31
 --- /dev/null
 +++ b/tests/hid_probe.cc
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,137 @@
 +// SPDX-License-Identifier: MIT
 +#define NOMINMAX
 +#include <windows.h>
@@ -2846,6 +3395,14 @@ index 0000000..20faac6
 +    }
 +    if(!input_only)send(device.value,reset);
 +    std::uint64_t reports=0,invalid=0;
++    PHIDP_PREPARSED_DATA preparsed=nullptr;
++    if(!HidD_GetPreparsedData(device.value,&preparsed)) throw std::runtime_error("HID preparsed data unavailable");
++    struct PreparsedGuard { PHIDP_PREPARSED_DATA value; ~PreparsedGuard(){HidD_FreePreparsedData(value);} } preparsed_guard{preparsed};
++    std::set<unsigned> parsed_buttons;
++    std::uint64_t parser_errors=0;
++    std::array<unsigned char,64> polled{};polled[0]=1;
++    const bool poll_ok=HidD_GetInputReport(device.value,polled.data(),polled.size())!=FALSE;
++    const DWORD poll_error=poll_ok?0:GetLastError();
 +    std::set<std::array<unsigned char,6>> axes;
 +    std::set<std::array<unsigned char,3>> buttons;
 +    std::array<int,6> axis_min,axis_max;axis_min.fill(255);axis_max.fill(0);
@@ -2858,6 +3415,10 @@ index 0000000..20faac6
 +      if(!transfer(device.value,input.data(),input.size(),false,count,1000)) continue;
 +      if(count!=64 || input[0]!=1) {++invalid;continue;}
 +      ++reports;
++      USAGE usages[32]{};ULONG usage_count=32;
++      const auto parse_status=HidP_GetUsages(HidP_Input,9,0,usages,&usage_count,preparsed,reinterpret_cast<PCHAR>(input.data()),count);
++      if(parse_status==HIDP_STATUS_SUCCESS){for(ULONG i=0;i<usage_count;++i)parsed_buttons.insert(usages[i]);}
++      else ++parser_errors;
 +      last=input;
 +      for(unsigned axis=0;axis<6;++axis){axis_min[axis]=std::min(axis_min[axis],static_cast<int>(input[1+axis]));axis_max[axis]=std::max(axis_max[axis],static_cast<int>(input[1+axis]));}
 +      seen|=(input[8]>>4)|(input[9]<<4)|((input[10]&7)<<12);
@@ -2874,6 +3435,9 @@ index 0000000..20faac6
 +    std::vector<std::string> pressed,missing;
 +    for(unsigned bit=0;bit<15;++bit)((seen&(1u<<bit))?pressed:missing).push_back(names[bit]);
 +    nlohmann::json result={{"transport",physical?"physical-usb":"virtual-usb-over-bluetooth"},{"reports",reports},{"invalidReports",invalid},{"axisMin",axis_min},{"axisMax",axis_max},{"buttonsSeen",pressed},{"buttonsMissing",missing},{"dpadDirectionsSeen",dpad},{"gyroMin",gyro_min},{"gyroMax",gyro_max},{"accelMin",accel_min},{"accelMax",accel_max},{"maxTouchContacts",max_contacts},{"touchSamples",touch_samples},{"touchXRange",{touch_x_min,touch_x_max}},{"touchYRange",{touch_y_min,touch_y_max}},{"lastAxes",{last[1],last[2],last[3],last[4],last[5],last[6]}},{"firmware",firmware}};
++    result["windowsParsedButtons"]=parsed_buttons;
++    result["windowsParserErrors"]=parser_errors;
++    result["getInputReport"]={{"ok",poll_ok},{"error",poll_error},{"bytes",polled}};
 +    std::cout<<result.dump(2)<<'\n';
 +    if(!input_only)send(device.value,reset);
 +    return reports?0:1;
@@ -2884,10 +3448,10 @@ index 0000000..20faac6
 +}
 diff --git a/tests/hidhide_tests.cc b/tests/hidhide_tests.cc
 new file mode 100644
-index 0000000..b798b5c
+index 0000000..f867092
 --- /dev/null
 +++ b/tests/hidhide_tests.cc
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,104 @@
 +// SPDX-License-Identifier: MIT
 +#define NOMINMAX
 +#include <windows.h>
@@ -2969,6 +3533,25 @@ index 0000000..b798b5c
 +    vds::win::hidhide::recover_changes();
 +    check(read(state).find("--cloak-off")!=std::string::npos && read(state).find("--dev-hide")==std::string::npos && read(state).find("--app-reg")==std::string::npos,"crash recovery did not revert owned changes");
 +    check(!std::filesystem::exists(temp/"recovery.json"),"completed journal retained");
++
++    // Verify case-insensitive instance matching and open-handle conflict detection.
++    write("--cloak-off\n--inv-off\n");
++    {
++      vds::win::hidhide::DeviceGuard guard("HID\\VID_054C&PID_0CE6\\8&AA70D21",logger);
++      check(guard.matches_instance("hid\\vid_054c&pid_0ce6\\8&aa70d21"),"case-insensitive instance match failed");
++      check(!guard.matches_instance("HID\\OTHER"),"unrelated instance matched");
++    }
++    const auto probe_file=(temp/"handle-probe.bin").string();
++    {std::ofstream f(probe_file);f<<"probe";}
++    check(vds::win::hidhide::evict_open_handles(probe_file,"HID\\NONEXISTENT_TEST",logger),"uncontested handle reported as busy");
++    {
++      HANDLE external=CreateFileA(probe_file.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
++      check(external!=INVALID_HANDLE_VALUE,"failed to open external probe handle");
++      const bool busy_result=vds::win::hidhide::evict_open_handles(probe_file,"HID\\NONEXISTENT_TEST",logger);
++      CloseHandle(external);
++      check(!busy_result,"external open handle was not detected");
++    }
++    check(vds::win::hidhide::evict_open_handles(probe_file,"HID\\NONEXISTENT_TEST",logger),"released handle remained busy");
 +    std::cout<<"HidHide ownership and cloak restoration tests passed\n";
 +    return 0;
 +  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
@@ -3209,10 +3792,10 @@ index 0000000..7212192
 +}
 diff --git a/src/ds5link_effects.hh b/src/ds5link_effects.hh
 new file mode 100644
-index 0000000..dcbbdca
+index 0000000..b530984
 --- /dev/null
 +++ b/src/ds5link_effects.hh
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,127 @@
 +#pragma once
 +#include "vds_protocol.hh"
 +#include <nlohmann/json.hpp>
@@ -3274,23 +3857,28 @@ index 0000000..dcbbdca
 +struct Session {
 + bool left_owned=false,right_owned=false,led_owned=false,rumble_owned=false,native_audio=false;
 + bool left_used=false,right_used=false,audio_used=false;
-+ bool saw_rgb_report=false;
++ std::optional<std::array<std::uint8_t,VDS_SET_STATE_SIZE>> attachment_led_report;
 + bool led_ready=false;std::int64_t led_init_ms=0;
 + void observe(std::span<const std::uint8_t> report){
-+  if(report.size()>=48 && report[0]==2)report=report.subspan(1,47);
-+  else if(report.size()!=47)return;
++  if(report.size()>VDS_SET_STATE_SIZE && report[0]==2)report=report.subspan(1,VDS_SET_STATE_SIZE);
++  else if(report.size()!=VDS_SET_STATE_SIZE)return;
 +  right_owned|=(report[0]&4)!=0;left_owned|=(report[0]&8)!=0;
 +  constexpr auto rgb = offsetof(vds_set_state_data, led_red);
-+  if ((report[1] & 4) != 0) {
++  if (!led_owned && (report[1] & 4) != 0) {
 +   // At attachment the host can set a player color and fade in the player
 +   // indicators even on the desktop. Both values vary by assigned slot.
 +   const auto indicators = report[rgb - 1];
-+   const bool attachment_led = !saw_rgb_report && report[1] == 0x14 &&
++   const bool attachment_led = report[1] == 0x14 &&
 +       (indicators & 0xe0) == 0x20 && (indicators & 0x1f) != 0 && report[0] == 0 &&
 +       std::all_of(report.begin() + 2, report.begin() + rgb - 1,
 +                   [](auto value) { return value == 0; });
-+   saw_rgb_report = true;
-+   led_owned |= !attachment_led;
++   if (!attachment_led_report && attachment_led) {
++    attachment_led_report.emplace();
++    std::copy(report.begin(), report.end(), attachment_led_report->begin());
++   }
++   // Repeated copies of the attachment report still belong to the host.
++   led_owned = !attachment_led_report ||
++       !std::ranges::equal(report, *attachment_led_report);
 +  }
 +  rumble_owned|=(report[0]&3)!=0 || (report[38]&4)!=0;
 + }
@@ -4346,10 +4934,10 @@ index 0000000..485805c
 +}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
 diff --git a/tests/effects_tests.cc b/tests/effects_tests.cc
 new file mode 100644
-index 0000000..0072773
+index 0000000..beb042d
 --- /dev/null
 +++ b/tests/effects_tests.cc
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,126 @@
 +#include "ds5link_effects.hh"
 +#include "platform/win32/ds5link_effects_runtime.hh"
 +#include <iostream>
@@ -4382,7 +4970,13 @@ index 0000000..0072773
 + second_player.observe(red_attachment);
 + check(!second_player.led_owned,"second player's attachment color reserved the lightbar");
 + second_player.observe(red_attachment);
-+ check(second_player.led_owned,"an RGB command after attachment could not claim the lightbar");
++ check(!second_player.led_owned,"repeated attachment RGB reserved the lightbar");
++ auto new_color=red_attachment;
++ new_color[red_offset+2]=0x80;
++ second_player.observe(new_color);
++ check(second_player.led_owned,"a distinct RGB command after attachment could not claim the lightbar");
++ second_player.observe(red_attachment);
++ check(second_player.led_owned,"a repeated attachment report cleared game ownership");
 + auto custom=Options{};custom.led_mode="fixed";custom.red=255;custom.green=0;custom.blue=0;
 + check(compose(led_game.state(),desktop,custom,true,0,1,80)[red_offset+1]==0,"attachment RGB blocked manual color changes");
 + led_game.apply_usb_output_report(host_led);Session owned_led;owned_led.observe(host_led);Options manual_led;manual_led.led_mode="fixed";manual_led.red=255;
