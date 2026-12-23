@@ -11,48 +11,58 @@
 
 </div>
 
-## DualSense on Windows
+## Which mode should I use?
 
-DS5Link lets supported Windows games use DualSense features over Bluetooth. Choose PS5 mode for native DualSense features or Xbox mode for games that expect an XInput controller. From the system tray you can toggle emulation, reconnect the controller and save diagnostics.
+Some PC games only enable adaptive triggers and HD haptics when the DualSense is plugged in. **PS5 mode** lets you play those games over Bluetooth. Windows sees a USB DualSense while the controller stays wireless.
 
-| Mode | Connection | What you get |
-| :--- | :--- | :--- |
-| **PS5** | Bluetooth | Virtual USB DualSense, native triggers, HD haptics and controller audio in supported games |
-| **Xbox** | Bluetooth or USB | Xbox 360 / XInput compatibility and standard rumble |
+| What you want to do | Connection | Select in DS5Link |
+| --- | --- | --- |
+| Use the game's DualSense effects and controller audio | Bluetooth | **PS5** |
+| Play a game that expects an Xbox 360 controller (XInput) | Bluetooth or USB | **Xbox** |
+| Use a wired DualSense directly | USB | **Off** |
+
+Xbox mode supports standard rumble. In PS5 mode, the effects you get depend on what the game supports on PC.
 
 <a id="quick-start"></a>
-## Installation and connection
+## Quick start
 
-You need Windows 11 x64, one standard DualSense and a Bluetooth adapter for PS5 mode. Installation requires administrator rights. DualSense Edge is not supported.
+You'll need **Windows 11 x64** and one standard DualSense. DualSense Edge isn't supported.
 
-1. **[Download DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** and run it.
-2. Let setup check the bundled drivers, then install or repair any missing dependencies. Restart Windows if prompted.
-3. For **Bluetooth**, hold **Create + PS** until the lightbar flashes, pair the controller in Windows, then choose **PS5** or **Xbox** in DS5Link.
-4. For a **USB** connection, choose **Xbox** in DS5Link or turn emulation off to use the physical DualSense directly.
+1. Close DSX or any other controller emulator. [Download DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe) and run it. Setup needs administrator access and includes the drivers. Restart Windows if prompted.
+2. For Bluetooth, unplug the USB cable. Hold **Create + PS** until the lightbar flashes, then go to **Settings → Bluetooth & devices → Add device → Bluetooth** and select the controller. If it's already paired, just press **PS**.
+3. Open DS5Link from the Start menu. Emulation is off until you select a mode. Choose **PS5** or **Xbox**, wait for the controller to connect, then launch the game.
 
-[Installation guide (Русский)](docs/user/INSTALL.md) · [Installer SHA-256](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/SHA256.txt) · [All releases](https://github.com/Q1W1RTY/DS5Link/releases)
+**Updating?** Save your game first. Click **Update** in DS5Link or run the new installer. The controller will disconnect briefly. Your profiles stay in place.
 
-Already installed? Use **Update** in the main window and confirm the Windows prompt.
+The DS5Link installer is unsigned. The bundled drivers have their own signatures. [Installer SHA-256](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/SHA256.txt) · [Release notes](https://github.com/Q1W1RTY/DS5Link/releases/latest)
 
-## Controller settings
+## Set up a game profile
 
-- **Game profiles** — apply settings when the matching game's executable is in the foreground. Import and export profiles as JSON.
-- **Controller input** — bind touchpad clicks and gestures to keys, remap buttons, and calibrate sticks with independent deadzones and a live preview.
-- **Mouse control** — move the cursor with the touchpad or aim with the gyro while holding L2. Sensitivity is adjustable per profile.
-- **Adaptive triggers** — tune L2 and R2 separately or use a preset. Preview effects for three seconds when the game isn't controlling the trigger.
-- **Lighting** — solid colors, pulse, rainbow and battery-level indication. Choose **Game controlled** to show the battery level until the game sets a color.
-- **Audio → haptics** — use a Windows audio output or capture only the active profiled game's audio. Adjust sensitivity, strength and noise gate.
+Open **Controller settings → Profiles** and select the game's own `.exe`. If you start the game through a launcher, you can find the right file in Task Manager while the game is running. The new profile copies your current settings and takes effect when the game window is active.
 
-## App settings
+- **Touchpad and mouse.** Bind the left and right clicks separately, assign keys to swipes, or use the pad as a mouse. For gyro aiming, hold L2.
+- **Sticks and buttons.** Calibrate the sticks, set each deadzone and remap buttons. You can also assign an extra button press near the end of the trigger travel.
+- **Triggers and lighting.** Test an L2 or R2 effect for three seconds. Set the lightbar to **Game controlled** to show battery level until the game picks a color.
+- **Audio → haptics.** In PS5 mode, choose **Game profile audio only** to keep browser audio and Windows notifications out of the vibration.
 
-Open **App settings** in the main window to choose a dark, light or gradient theme, set the opacity of both windows, enable startup with Windows, adjust Bluetooth auto-disconnect or open diagnostics.
+Changes save automatically. Export your profiles before importing another set. Import replaces all game profiles and the general settings.
 
-Games retain priority over manual effects on the channels they control. Audio → haptics is available in PS5 mode over Bluetooth.
+## Common questions
+
+**Why does the game show Xbox buttons in PS5 mode?** Steam Input may be translating the controls. Open the game's **Properties → Controller** in Steam, disable Steam Input for that game and relaunch it.
+
+**Why did my trigger settings stop working?** Games take priority over manual effects. After you quit the game, click **Reconnect** to use your settings again.
+
+**Why did the sound move to the controller?** Windows may have switched audio devices. Select your usual output and microphone under **Settings → System → Sound**.
+
+**How do I reconnect after an idle timeout?** Press **PS**. You can set separate desktop and game timers under **App settings → Auto-disconnect**. Closing the window keeps DS5Link in the tray. Choose **Exit** there to stop emulation and quit.
+
+**Still stuck?** Press **F12** in DS5Link and click **Save ZIP**. [Open an issue](https://github.com/Q1W1RTY/DS5Link/issues) with your version, game, mode, connection type and steps to reproduce the problem. Review the ZIP before attaching it.
 
 <a id="screenshots"></a>
-## Interface screenshots
+## Screenshots
 
-Interface previews from the 0.1.66 codebase with sample controller data. Open any image to see it at full size.
+DS5Link 0.1.66 with sample controller data. Click an image to enlarge it.
 
 <table>
 <tr><th>Main window</th><th>Connection diagnostics</th></tr>
@@ -80,13 +90,6 @@ Earlier screenshots of the installer and tray menu.
 </table>
 </details>
 
-## Troubleshooting
-
-- Native DualSense features depend on game support. If Steam Input interferes, disable it for that game. Close other controller emulators such as DSX before testing.
-- Windows may select DualSense as the default audio device. Choose your usual speakers, headphones or microphone again if needed.
-- The app installer is unsigned. Bundled drivers use their own signed installers.
-- To report a problem, open **App settings → Diagnostics → Save ZIP**. Include your DS5Link version, the game, the selected mode, the connection type and the steps to reproduce the issue.
-
 ## Build and development
 
 The controller engine is based on **[vDS](https://github.com/hurryman2212/vds)**, with **[usbip-win2](https://github.com/vadimgrn/usbip-win2)**, **[HidHide](https://github.com/nefarius/HidHide)** and **[ViGEmBus](https://github.com/nefarius/ViGEmBus)**.
@@ -96,49 +99,55 @@ The controller engine is based on **[vDS](https://github.com/hurryman2212/vds)**
 ---
 
 <a id="russian"></a>
-## Русский
+## DS5Link на русском
 
-[↑ English](#readme) · **[Скачать](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** · [Скриншоты](#screenshots) · [Инструкция](docs/user/INSTALL.md) · [Сообщить о проблеме](https://github.com/Q1W1RTY/DS5Link/issues)
+[English ↑](#readme) · [Скачать установщик](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe) · [Что нового](https://github.com/Q1W1RTY/DS5Link/releases/latest) · [Скриншоты](#screenshots)
 
-**DS5Link — возможности проводного DualSense по Bluetooth на Windows.** В PS5-режиме приложение создаёт виртуальный USB DualSense для нативных курков, HD haptics и звука в поддерживаемых играх. Xbox-режим даёт совместимость с Xbox 360 / XInput по Bluetooth и USB.
+Если в игре на ПК адаптивные курки и тактильная отдача работают только по кабелю, попробуйте режим **PS5**. Геймпад подключается по Bluetooth, а игра видит проводной DualSense.
 
-### Быстрый старт
+| Задача | Подключение | Что выбрать в DS5Link |
+| --- | --- | --- |
+| Использовать эффекты DualSense и звук через геймпад | Bluetooth | **PS5** |
+| Играть через XInput (Xbox 360) | Bluetooth или USB | **Xbox** |
+| Подключить DualSense напрямую | USB | **Выкл** |
 
-Нужны **Windows 11 x64**, один обычный DualSense и Bluetooth-адаптер для PS5-режима. Для установки требуются права администратора. DualSense Edge этим профилем не поддерживается.
+В режиме Xbox работает обычная вибрация. Для игровых эффектов DualSense нужна их поддержка в ПК-версии игры.
 
-1. **[Скачайте DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** и запустите его.
-2. Установщик проверит комплект драйверов. Установите или восстановите недостающие компоненты и перезагрузите Windows, если мастер попросит.
-3. Для подключения по **Bluetooth** удерживайте **Create + PS**, пока подсветка не замигает. Добавьте контроллер в параметрах Windows, затем выберите **PS5** или **Xbox** в DS5Link.
-4. При подключении по **USB** выберите **Xbox** в DS5Link или выключите эмуляцию, чтобы пользоваться обычным DualSense напрямую.
+### Первое подключение
 
-[Подробная инструкция](docs/user/INSTALL.md) · [SHA-256 установщика](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/SHA256.txt) · [Все релизы](https://github.com/Q1W1RTY/DS5Link/releases)
+Нужны **Windows 11 x64** и один обычный DualSense. DualSense Edge не поддерживается.
 
-Если DS5Link уже установлен, нажмите **Обновить** в главном окне и подтвердите запрос Windows.
+1. Закройте DSX и другие эмуляторы геймпада. Запустите [DS5Link-Setup.exe](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe) и подтвердите запрос прав администратора. Драйверы уже в комплекте. Если мастер попросит перезагрузить компьютер, сделайте это до запуска игры.
+2. Для подключения по Bluetooth отсоедините кабель. Удерживайте **Create + PS**, пока подсветка не замигает. Откройте **Параметры → Bluetooth и устройства → Добавить устройство → Bluetooth** и выберите геймпад. Если он уже сопряжён, достаточно нажать **PS**.
+3. Запустите DS5Link из меню «Пуск». После первой установки эмуляция выключена. Выберите **PS5** или **Xbox**, дождитесь подключения и запустите игру.
 
-### Что умеет
+**Обновление.** Сохраните игру, затем нажмите **«Обновить»** в главном окне или запустите новый установщик. Геймпад ненадолго отключится. Профили сохранятся.
 
-- **Профили игр** — настройки применяются, когда окно нужной игры на переднем плане. Профили можно импортировать и экспортировать в JSON.
-- **Управление** — привязка клавиш к нажатиям и жестам тачпада, переназначение кнопок, калибровка стиков, отдельные мёртвые зоны и предпросмотр ввода.
-- **Управление мышью** — перемещение курсора тачпадом или гироскопом при удержании L2. Чувствительность сохраняется в профиле.
-- **Адаптивные курки** — отдельная настройка L2 и R2, пресеты и трёхсекундный тест курка, которым в этот момент не управляет игра.
-- **Подсветка** — постоянный цвет, пульсация, радуга и индикация заряда. В режиме **«Управляет игра»** подсветка показывает заряд, пока игра не задаст цвет.
-- **Звук → haptics** — отдача от выбранного выхода Windows или только от звука активной игры из профиля. В режиме PS5 по Bluetooth можно настроить чувствительность, силу и порог тишины.
+Установщик DS5Link пока без подписи издателя. У драйверов есть свои подписи. [Контрольная сумма SHA-256](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/SHA256.txt) · [Подробная инструкция](docs/user/INSTALL.md)
 
-Игра имеет приоритет над ручными эффектами для каналов, которыми она управляет.
+### Настройки для отдельной игры
 
-В главном окне откройте **«Настройки приложения»**, чтобы выбрать тёмную, светлую или градиентную тему, настроить непрозрачность обоих окон, автозапуск и автоотключение по Bluetooth или открыть диагностику. [Скриншоты интерфейса](#screenshots)
+Откройте **«Настройки контроллера» → «Профили»** и укажите `.exe` самой игры. Если вы обычно запускаете её через лаунчер, нужный файл можно найти в диспетчере задач во время игры. Новый профиль копирует выбранные настройки и включается, когда окно игры активно.
 
-### Если что-то не работает
+- **Тачпад и мышь.** Назначьте разные клавиши на левый и правый клик, добавьте жесты или управляйте курсором с тачпада. Для прицеливания гироскопом удерживайте L2.
+- **Стики и кнопки.** Откалибруйте стики, настройте мёртвые зоны и переназначьте кнопки. На дожим L2 или R2 можно повесить ещё одно действие.
+- **Курки и подсветка.** Для каждого курка есть трёхсекундный тест. В режиме «Управляет игра» цвет подсветки показывает заряд, пока игра не задаст свой цвет.
+- **Звук → haptics.** В режиме PS5 выберите «Только звук игры из профиля», чтобы геймпад не вибрировал от музыки в браузере и уведомлений Windows.
 
-- Нативные функции DualSense зависят от поддержки игры. Если мешает Steam Input, отключите его для этой игры. Перед проверкой закройте другие эмуляторы, например DSX.
-- Windows может выбрать DualSense основным звуковым устройством. При необходимости верните привычный выход или микрофон в параметрах звука.
-- Установщик приложения без подписи издателя. Установщики драйверов подписаны отдельно.
-- Чтобы сообщить о проблеме, откройте **«Настройки приложения» → «Диагностика»** и сохраните ZIP. Укажите версию DS5Link, игру, выбранный режим, тип подключения и шаги, на которых возникает сбой.
+Изменения сохраняются автоматически. Перед импортом чужих профилей экспортируйте свои. Импорт заменяет все профили игр и общие настройки.
+
+### Частые вопросы
+
+**Почему в режиме PS5 игра показывает кнопки Xbox?** Иногда так происходит из-за Steam Input. В Steam откройте свойства игры, перейдите в раздел «Контроллер», отключите Steam Input для этой игры и запустите её заново.
+
+**Почему перестали работать мои настройки курков?** У эффектов игры есть приоритет. После выхода из игры нажмите «Переподключить», чтобы вернуть свои настройки.
+
+**Куда пропал звук после подключения?** Windows могла переключить звук на геймпад. В разделе **Параметры → Система → Звук** снова выберите наушники или колонки и проверьте микрофон.
+
+**Как вернуться в игру после автоотключения?** Нажмите **PS**. В разделе **«Настройки приложения» → «Автоотключение»** можно задать разные интервалы для игры и рабочего стола. Крестик сворачивает DS5Link в трей. Чтобы остановить эмуляцию и закрыть программу, выберите «Выход» в трее.
+
+**Проблема осталась?** Нажмите **F12** в главном окне и выберите **«Сохранить ZIP»**. В [сообщении об ошибке](https://github.com/Q1W1RTY/DS5Link/issues) укажите версию DS5Link, игру, режим, способ подключения и действия, после которых возникает сбой. Перед публикацией проверьте содержимое архива.
+
+### Разработка
 
 [Сборка и тесты](docs/development/BUILD.md) · [Архитектура](docs/architecture/ARCHITECTURE.md) · [История изменений](docs/releases/CHANGELOG.md)
-
-<div align="center">
-
-**[Download / Скачать](https://github.com/Q1W1RTY/DS5Link/releases/latest/download/DS5Link-Setup.exe)** · [Releases](https://github.com/Q1W1RTY/DS5Link/releases) · [Issues](https://github.com/Q1W1RTY/DS5Link/issues)
-
-</div>

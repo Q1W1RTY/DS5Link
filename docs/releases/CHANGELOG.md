@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.68 — Touchpad and profile fixes
 
 - Require a single active touch contact to map a touchpad click. Support either contact slot and preserve unassigned clicks.
 - Capture Enter, Space, Tab and arrow keys in the binding editor. Ignore delayed mouse samples and stale effect responses.
