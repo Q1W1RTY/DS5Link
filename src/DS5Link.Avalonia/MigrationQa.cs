@@ -33,6 +33,12 @@ internal static class MigrationQa
     if(state!="Active" && main.FindControl<TextBlock>("EmuTitle")!.Text==L.T("Эмуляция включена"))throw new Exception("False active state");
    }
    report.Add("14 controller state/mode combinations");
+   main.Display(new BridgeState{LogLines=["old event"]},true);
+   main.Display(new BridgeState());
+   if(main.FindControl<ItemsControl>("EventList")!.ItemCount!=1)throw new Exception("Polling cleared diagnostics");
+   main.Display(new BridgeState(),true);
+   if(main.FindControl<ItemsControl>("EventList")!.ItemCount!=0)throw new Exception("Empty diagnostics retained stale events");
+   report.Add("Diagnostics persist across polls and clear on an empty log");
    main.Display(new BridgeState{State="Active",Enabled=true,BatteryPercent=85,Charging=true});
    await Task.Delay(100);
    var appSettingsButton=main.FindControl<Button>("AppSettingsButton")!;
@@ -110,6 +116,13 @@ internal static class MigrationQa
      throw new Exception("Reset effects retained the previous audio source");
    }
    report.Add("Effects reset restores the default audio source");
+   window.SetAudioDevices(AudioReactiveCapture.StandardSources(),explicitAudio.Id);
+   if((audioDevice.SelectedItem as AudioOutputDevice)?.Id!=explicitAudio.Id)
+    throw new Exception("Unavailable endpoint was lost");
+   window.SetAudioDevices(AudioReactiveCapture.StandardSources(),gameAudio.Id);
+   if((audioDevice.SelectedItem as AudioOutputDevice)?.Id!=gameAudio.Id || audioDevice.ItemCount!=2)
+    throw new Exception("Previous profile's endpoint leaked into fallback devices");
+   report.Add("Audio selection survives missing endpoints and profile changes");
    var sample=new InputPreview{Enabled=true,AgeMs=5,LeftX=180,LeftY=130,RightX=128,RightY=200};window.SetPreview(sample);
    if(!window.FindControl<StickView>("LeftVisual")!.HasSample)throw new Exception("Input preview missing");
    window.SetPreview(new InputPreview{AgeMs=1000});
@@ -119,7 +132,36 @@ internal static class MigrationQa
     var binding=new KeyBinding(key,0);if(binding.Valid && KeyInterop.VirtualKeyFromKey(KeyInterop.KeyFromVirtualKey(key))!=key)throw new Exception("Keyboard mapping failed "+key);
    }
    report.Add("Virtual-key round trips for every supported binding");
+   tabs.SelectedIndex=1;
+   await Task.Delay(80);
+   var bindingButton=window.FindControl<Button>("SelectedBindingButton")!;
+   foreach(var key in new[]{Key.Enter,Key.Space,Key.Tab,Key.Left}){
+    bindingButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    bindingButton.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=key});
+    if(!Equals(bindingButton.Content,new KeyBinding(KeyInterop.VirtualKeyFromKey(key),0).Label))
+     throw new Exception("Focused button consumed binding "+key);
+   }
+   report.Add("Focused button captures Enter, Space, Tab and navigation keys");
    window.Close();
+   InputProfile? flushed=null;
+   var draft=new InputSettingsWindow(new(),p=>{flushed=p;return Task.CompletedTask;});
+   draft.FindControl<Slider>("LeftDeadzone")!.Value=13;
+   if(!await draft.PrepareForClose() || flushed?.Options.LeftDeadzone!=13)
+    throw new Exception("Closing before debounce lost the last edit");
+   draft.Close();
+   bool failSave=true;
+   var failedDraft=new InputSettingsWindow(new(),p=>{
+    if(failSave)throw new IOException("test save failure");
+    flushed=p;return Task.CompletedTask;
+   });
+   failedDraft.FindControl<Slider>("RightDeadzone")!.Value=8;
+   if(await failedDraft.PrepareForClose() || !failedDraft.IsEnabled)
+    throw new Exception("Failed save allowed shutdown or locked the editor");
+   failSave=false;
+   if(!await failedDraft.PrepareForClose() || flushed?.Options.RightDeadzone!=8)
+    throw new Exception("Retry lost the failed draft");
+   failedDraft.Close();
+   report.Add("Closing flushes pending settings and preserves a failed draft");
    L.SetLanguage("en");var english=new MainWindow(true);english.Show();await Task.Delay(80);var settings=english.CreateInputSettingsWindow();settings.Show(english);await Task.Delay(80);
    if(!settings.FindControl<TabItem>("AudioTab")!.GetValue(AutomationProperties.NameProperty)!.Contains("Audio"))throw new Exception("English localization missing");
    settings.Close();english.Hide();L.SetLanguage("ru");report.Add("RU and EN windows");

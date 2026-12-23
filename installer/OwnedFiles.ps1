@@ -7,16 +7,21 @@ function Update-AppBackupRetention([string]$Install,[string]$Ledger,[string]$New
   $plan=Get-AppOwnedRemovalPlan $NewBackup
   $records=@(@{path=$plan.root;manifestHash=$plan.manifestHash})+$records
  }
- $remaining=@();$index=0
+ $remaining=@();$plans=@();$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
  foreach($record in $records){
   $path=[IO.Path]::GetFullPath([string]$record.path)
   if([IO.Path]::GetDirectoryName($path) -ne $parent -or [IO.Path]::GetFileName($path) -notmatch ('^'+[regex]::Escape($prefix)+'\.backup-[a-f0-9]{32}$')){throw 'Invalid backup ledger path'}
-  if(!(Test-Path -LiteralPath $path)){continue}
+  if(!(Test-Path -LiteralPath $path) -or !$seen.Add($path)){continue}
   $plan=Get-AppOwnedRemovalPlan $path
   if($plan.manifestHash -ne $record.manifestHash){throw 'Backup ownership manifest changed'}
-  if($index -lt $Keep){$remaining+=,$record;$index++;continue}
+  if($remaining.Count -lt $Keep){$remaining+=,$record;continue}
+  $plans+=,$plan
+ }
+ # Validate the entire ledger before removing anything. A retry can submit
+ # the same newest backup more than once.
+ foreach($plan in $plans){
   $result=Remove-AppOwnedFiles $plan
-  if($result.rootRemaining){Write-Warning "Modified or foreign backup files retained: $path"}
+  if($result.rootRemaining){Write-Warning "Modified or foreign backup files retained: $($plan.root)"}
  }
  $temporary=$Ledger+'.tmp';ConvertTo-Json -InputObject @($remaining) -Depth 5|Set-Content -LiteralPath $temporary -Encoding utf8
  Move-Item -LiteralPath $temporary -Destination $Ledger -Force

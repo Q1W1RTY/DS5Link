@@ -72,7 +72,8 @@ internal sealed class AudioReactiveCapture:IDisposable {
  internal int Level {get{lock(sync)return Fresh?waveform.Level:0;}}
  internal long SampleTick=>Environment.TickCount64;
  internal HapticFrame[] TakeFrames(){lock(sync){var now=Environment.TickCount64;while(frames.Count>0 && now-frames.Peek().Tick>=80)frames.Dequeue();var result=frames.Take(4).ToArray();for(int i=0;i<result.Length;i++)frames.Dequeue();return result;}}
- internal static AudioOutputDevice[] Devices(){using var e=new MMDeviceEnumerator();var list=new List<AudioOutputDevice>{new("",L.T("Устройство вывода Windows")),new(GameSource,L.T("Только звук игры из профиля"))};foreach(var d in e.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active)){using(d)list.Add(new(d.ID,d.FriendlyName));}return list.ToArray();}
+ internal static AudioOutputDevice[] StandardSources()=>[new("",L.T("Устройство вывода Windows")),new(GameSource,L.T("Только звук игры из профиля"))];
+ internal static AudioOutputDevice[] Devices(){using var e=new MMDeviceEnumerator();var list=StandardSources().ToList();foreach(var d in e.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active)){using(d)list.Add(new(d.ID,d.FriendlyName));}return list.ToArray();}
  internal void UpdateOptions(EffectOptions value){lock(sync)options=value;}
  internal void Start(EffectOptions value,uint gamePid=0){
   Stop();lock(sync){options=value;error="";}if(!value.AudioEnabled)return;

@@ -3,7 +3,8 @@ param([string]$PackageDirectory,[string]$OutputDirectory,[string]$CandidateNativ
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $version=(Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
-if(!$PackageDirectory){$PackageDirectory=(Get-Content (Join-Path $root 'artifacts\packages\LATEST.txt') -Raw).Trim() -replace '\.zip$',''}
+# LATEST identifies the driver bundle. The accepted engine has its own pin.
+if(!$PackageDirectory){$PackageDirectory=Join-Path $root 'artifacts\packages\DSEmu-0.1.0-20261101-064430'}
 $PackageDirectory=[IO.Path]::GetFullPath($PackageDirectory)
 if(!$OutputDirectory){$OutputDirectory=Join-Path $root (('artifacts\releases\DS5Link-'+$version+'-')+(Get-Date -Format yyyyMMdd-HHmmss))}
 $OutputDirectory=[IO.Path]::GetFullPath($OutputDirectory)

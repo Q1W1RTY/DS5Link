@@ -44,7 +44,15 @@ internal sealed partial class InputSettingsWindow {
  async void OnSettingsClosing(object? sender,WindowClosingEventArgs e){
   if(!allowClose && (autoApplier.HasPending || autoApplier.IsRunning)){
    e.Cancel=true;if(closingFlush)return;closingFlush=true;autoApplyTimer.Stop();
-   bool ok=await ApplyPendingSettings();closingFlush=false;if(ok || MessageBox.Show(this,L.T("Не удалось сохранить изменения. Закрыть окно и отказаться от неприменённых изменений?"),L.T("Настройки"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){allowClose=true;Close();}return;
+   IsEnabled=false;
+   bool ok=await ApplyPendingSettings();
+   // A local save can complete synchronously inside the Closing event.
+   await Task.Yield();
+   closingFlush=false;
+   if(closed)return;
+   IsEnabled=true;
+   if(ok || MessageBox.Show(this,L.T("Не удалось сохранить изменения. Закрыть окно и отказаться от неприменённых изменений?"),L.T("Настройки"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){allowClose=true;Close();}
+   return;
   }
   closed=true;autoApplyTimer.Stop();previewTimer.Stop();CancelCapture();
  }

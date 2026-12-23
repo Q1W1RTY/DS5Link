@@ -12,6 +12,7 @@ internal sealed partial class InputSettingsWindow:Window {
  readonly DispatcherTimer previewTimer=new(){Interval=TimeSpan.FromMilliseconds(33)};
  readonly bool preview;
  string? capturingAction;
+ readonly string? defaultCaptureHint;
  bool polling,closed;
  readonly Stopwatch sampleAge=new();
  long sampleReportAge=500;
@@ -26,7 +27,9 @@ internal sealed partial class InputSettingsWindow:Window {
   LeftDeadzone.Value=profile.Options.LeftDeadzone;RightDeadzone.Value=profile.Options.RightDeadzone;
   InitializeTouchActions();
   TouchVisual.ZoneSelected+=SelectTouchAction;
-  KeyDown+=CaptureKey;Deactivated+=(_,_)=>CancelCapture();
+  defaultCaptureHint=CaptureHint.Text;
+  AddHandler(InputElement.KeyDownEvent,CaptureKey,RoutingStrategies.Tunnel);
+  Deactivated+=(_,_)=>CancelCapture();
   Opened+=(_,_)=>NativeWindowChrome.Attach(this,DragHeader);
   previewTimer.Tick+=async(_,_)=>{if(sampleAge.IsRunning && sampleReportAge<500 && sampleAge.ElapsedMilliseconds+sampleReportAge>=500)SetPreview(new());UpdateLedPreview();await RefreshPreview();};
   Loaded+=(_,_)=>{if(!preview)previewTimer.Start();};
@@ -88,7 +91,7 @@ internal sealed partial class InputSettingsWindow:Window {
   SelectedBindingButton.Content=L.T("Нажмите клавишу…");SelectedBindingButton.Focus();
   CaptureHint.Text=Labels[Array.IndexOf(InputProfile.Actions,action)]+L.T(": нажмите клавишу или сочетание. Backspace — убрать.");
  }
- void CancelCapture(){if(capturingAction!=null){capturingAction=null;RefreshTouchSelection();}}
+ void CancelCapture(){if(capturingAction!=null){capturingAction=null;RefreshTouchSelection();CaptureHint.Text=defaultCaptureHint;}}
  void CaptureKey(object? sender,KeyEventArgs e){
   if(capturingAction==null)return;e.Handled=true;var key=e.Key;
   if(key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)return;

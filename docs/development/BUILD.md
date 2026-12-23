@@ -39,13 +39,13 @@ scripts/test.ps1 запускает CTest и managed-сценарии прото
 
 ## Кандидат после ревью
 
-Версия задаётся в VERSION. scripts/test.ps1 включает 13 native-групп, 54 managed-сценария и 48 UI layout/state-сценариев с синтетическими областями просмотра. Повышенный scripts/qa-install-path.ps1 использует отдельную службу, pipe, реестр и защищённую папку с пробелами/кириллицей/скобками; TestDrive задаёт локальный диск. Настоящие драйверы fixture не устанавливает. scripts/qa-cleanup-fixtures.ps1 удаляет его проверенные собственные каталоги, сохраняя отчёты.
+Версия задаётся в VERSION. scripts/test.ps1 включает 13 native-групп, проверки .NET, реальные окна Avalonia с синтетическими данными и проверки установочных скриптов. Повышенный scripts/qa-install-path.ps1 использует отдельную службу, pipe, реестр и защищённую папку с пробелами/кириллицей/скобками. TestDrive задаёт локальный диск. Настоящие драйверы fixture не устанавливает. scripts/qa-cleanup-fixtures.ps1 удаляет его проверенные собственные каталоги, сохраняя отчёты.
 
 Для тестового EXE с изменённым native: scripts/build-setup.ps1 -CandidateNativeDirectory <artifacts/native-Release>. Метаданные сохраняют candidate=true и hardwareAccepted=false; это не снимает защиту принятого native-хеша в обычном профиле. qa-setup проверяет выбранный режим и хеши. Принятие нового native и публикация требуют отдельного решения после аппаратной проверки.
 
 Для Xbox используется исходный ViGEmClient из third_party/ViGEmClient (ревизия и лицензия указаны рядом). scripts/test-dependencies.ps1 проверяет обнаружение драйверов на подставном инвентаре; qa-setup.ps1 дополнительно запускает настоящий отчёт Dependencies.ps1 через Windows PowerShell 5.1.
 
-Пример сборки кандидата 0.1.6 с сохранённым базовым пакетом: `scripts/build-setup.ps1 -PackageDirectory artifacts/packages/DS5Link-0.1.0-20261101-064430 -CandidateNativeDirectory artifacts/native-Release`. Пакеты драйверов берутся из последнего комплекта, созданного package.ps1; исходные скрипты мастера — из installer.
+Для проверки нового движка после сборки выполните `scripts/build-setup.ps1 -CandidateNativeDirectory artifacts/native-Release`. Базовый пакет по умолчанию находится в `artifacts/packages/DSEmu-0.1.0-20261101-064430`. Если он хранится в другом месте, задайте `-PackageDirectory`. Проверка закреплённого хеша обязательна в обоих случаях. Пакеты драйверов выбираются отдельно по `artifacts/packages/LATEST.txt`. Исходные скрипты мастера берутся из installer.
 
 Оформление EXE-мастера находится в installer/SetupStyle.cs; bootstrap компилируется вместе с installer/Setup.cs. Опубликованные сборки с новым движком сохраняют candidate=true и hardwareAccepted=false до завершения физической приёмки.
 

@@ -21,10 +21,11 @@ if(!$admin){
  if($InstallerMode){exit $child.ExitCode}
  Write-Host 'DS5Link installed. Open DS5Link from the Start menu.';exit 0
 }
-Assert-DS5InstallTarget $install
 $transactionLock=[Threading.Mutex]::new($false,'Global\DS5Link.Install.Transaction')
 try{$ownsTransaction=$transactionLock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$ownsTransaction=$true}
 if(!$ownsTransaction){throw 'Another DS5Link installation or removal is running.'}
+$install=Resolve-DS5InstallPath $install
+Assert-DS5InstallTarget $install
 $data=Join-Path $env:ProgramData 'DS5Link'
 $serviceName='DS5LinkBridge'
 $os=Get-CimInstance Win32_OperatingSystem
@@ -122,6 +123,7 @@ New-AppOwnedManifest $stage
 $destinationExisted=Test-Path -LiteralPath $install
 $wasInstalled=[bool](Get-DS5RegisteredInstall)
 $swapped=$false
+$serviceCreated=$false
 try{
  if($existing){
   $serviceProcess=if($existing.ProcessId){Get-Process -Id $existing.ProcessId -ErrorAction SilentlyContinue}else{$null}
@@ -130,7 +132,7 @@ try{
    if($serviceProcess -and !$serviceProcess.WaitForExit(15000)){throw 'Service process did not release its files'}
   }finally{if($serviceProcess){$serviceProcess.Dispose()}}
  }
- foreach($uiProcess in @(Get-Process DS5Link,DS5Link -ErrorAction SilentlyContinue | Where-Object {$_.Path -and $_.Path.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)})){
+ foreach($uiProcess in @(Get-Process DS5Link -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq (Join-Path $install 'DS5Link.exe')})){
   try{Stop-Process -InputObject $uiProcess -Force;if(!$uiProcess.WaitForExit(15000)){throw 'UI process did not release its files'}}finally{$uiProcess.Dispose()}
  }
  if($destinationExisted){Move-OwnedDirectory $install $backup}
@@ -146,6 +148,7 @@ try{
   $registered=Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{Name=$serviceName;DisplayName='DS5Link';PathName=$binary;ServiceType=[byte]16;ErrorControl=[byte]1;StartMode='Automatic';DesktopInteract=$false;StartName='LocalSystem'}
  }
  if($registered.ReturnValue -ne 0){throw "Cannot register the DS5Link service: $($registered.ReturnValue)"}
+ $serviceCreated=!$existing
  & sc.exe description $serviceName 'Local DualSense Bluetooth to virtual USB bridge' | Out-Null
  & sc.exe failure $serviceName reset= 86400 actions= 'restart/5000/restart/15000/restart/60000' | Out-Null
  $ownerKey=[Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\DS5Link',$true)
@@ -188,15 +191,17 @@ try{
  Write-Host 'DS5Link installed. The bridge starts paused until enabled from the app.'
 }catch{
  $failure=$_
- Stop-Service $serviceName -ErrorAction SilentlyContinue
- $stopped=Get-Service $serviceName -ErrorAction SilentlyContinue
- if($stopped){$stopped.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))}
+ if($existing -or $serviceCreated){
+  Stop-Service $serviceName -ErrorAction SilentlyContinue
+  $stopped=Get-Service $serviceName -ErrorAction SilentlyContinue
+  if($stopped){$stopped.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30));$stopped.Dispose()}
+ }
  if($swapped -and (Test-Path -LiteralPath $install)){
   $failed=Join-Path $installParent ($installName+'.failed-'+$stamp);Move-OwnedDirectory $install $failed
  }
  if(Test-Path -LiteralPath $backup){Move-OwnedDirectory $backup $install}
- if(!$existing){& sc.exe delete $serviceName | Out-Null;Remove-Item $registry -Recurse -ErrorAction SilentlyContinue}
- else {Invoke-CimMethod -InputObject $existing -MethodName Change -Arguments @{PathName=$existing.PathName;StartMode=$(if($existing.StartMode -eq 'Auto'){'Automatic'}else{$existing.StartMode});DisplayName=$existing.DisplayName} | Out-Null;if($existing.State -eq 'Running'){Start-Service $serviceName -ErrorAction SilentlyContinue}}
+ if($serviceCreated){& sc.exe delete $serviceName | Out-Null}
+ elseif($existing){Invoke-CimMethod -InputObject $existing -MethodName Change -Arguments @{PathName=$existing.PathName;StartMode=$(if($existing.StartMode -eq 'Auto'){'Automatic'}else{$existing.StartMode});DisplayName=$existing.DisplayName} | Out-Null;if($existing.State -eq 'Running'){Start-Service $serviceName -ErrorAction SilentlyContinue}}
  foreach($key in $registrationBefore.Keys){
   $values=$registrationBefore[$key]
   if(Test-Path $key){$native=Get-Item $key;foreach($name in $native.GetValueNames()){if(!$values.ContainsKey($name)){Remove-ItemProperty -LiteralPath $key -Name $name}}}

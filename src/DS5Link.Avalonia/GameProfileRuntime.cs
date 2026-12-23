@@ -59,9 +59,9 @@ internal sealed partial class MainWindow {
  readonly DispatcherTimer profileTimer=new(){Interval=TimeSpan.FromMilliseconds(500)};
  GameProfiles profiles=new();
  string activeProfile="",profileLoadError="";
- bool profileSwitching,profileApplied;
+ bool profileSwitching;
+ GameProfile? appliedProfile;
  long nextProfileRetry;
- int profileRevision,appliedProfileRevision=-1;
  void InitializeGameProfiles(){
   if(preview)return;
   try{profiles=GameProfiles.Load(GameProfiles.FilePath,inputProfile,effectOptions);}
@@ -72,39 +72,42 @@ internal sealed partial class MainWindow {
  async Task ReplaceProfiles(GameProfiles next){
   next.Save(GameProfiles.FilePath, preservePrevious: profileLoadError!="");
   profileLoadError="";
-  profiles=next;++profileRevision;
+  profiles=next;
   await RefreshGameProfile();
  }
  async Task SaveProfile(GameProfile profile){
-  var next=profiles.Put(profile);next.Save(GameProfiles.FilePath);profiles=next;++profileRevision;
+  var next=profiles.Put(profile);next.Save(GameProfiles.FilePath);profiles=next;
   await RefreshGameProfile();
  }
  async Task DeleteProfile(string executable){
   if(executable=="")return;
-  var next=profiles.Remove(executable);next.Save(GameProfiles.FilePath);profiles=next;++profileRevision;
+  var next=profiles.Remove(executable);next.Save(GameProfiles.FilePath);profiles=next;
   await RefreshGameProfile();
  }
  async Task RefreshGameProfile(){
-  if(preview || profileLoadError!="" || profileSwitching || commanding || exiting || exitRequested || Environment.TickCount64<nextProfileRetry)return;
+  if(preview || profileLoadError!="" || profileSwitching || commanding || exiting || exitRequested ||
+     current.ReasonCode=="service_unavailable" || Environment.TickCount64<nextProfileRetry)return;
   var foreground=ForegroundExecutable.Read();
   var target=profiles.Find(foreground.Own?activeProfile:foreground.Path);
-  if(profileApplied && activeProfile==target.Executable && appliedProfileRevision==profileRevision)return;
+  // Put and Remove preserve untouched profile instances. Editing a different
+  // game must not reset live input or rewrite the service's settings.
+  if(ReferenceEquals(appliedProfile,target))return;
   profileSwitching=true;
   // Invalidate pending touch events before changing either half of the profile.
   KeyboardOutput.ReleaseAll();inputCursor.Reset();
-  var oldInput=inputProfile;var oldEffects=effectOptions;int revision=profileRevision;
+  var oldInput=inputProfile;var oldEffects=effectOptions;
   try{
    await ProfileApplication.ApplyAsync(target,new(){Input=oldInput,Effects=oldEffects},ApplyInputSettings,ApplyEffectSettings);
-   activeProfile=target.Executable;appliedProfileRevision=revision;profileApplied=true;
+   activeProfile=target.Executable;appliedProfile=target;
    inputSettingsWindow?.SetActiveProfile(target.Label);
   }catch(Exception error){
-   profileApplied=false;nextProfileRetry=Environment.TickCount64+3000;
+   appliedProfile=null;nextProfileRetry=Environment.TickCount64+3000;
    inputSettingsWindow?.SetActiveProfile(L.T("Ошибка применения: ")+error.Message);
-  }finally{profileSwitching=false;}
+  }finally{profileSwitching=false;SyncAudioEffects(current);}
  }
  bool ProfileAllowsKeyboard(){
-  if(profileSwitching || !profileApplied)return false;
+  if(profileSwitching || appliedProfile==null)return false;
   var foreground=ForegroundExecutable.Read();
-  return !foreground.Own && string.Equals(profiles.Find(foreground.Path).Executable,activeProfile,StringComparison.OrdinalIgnoreCase);
+  return !foreground.Own && ReferenceEquals(profiles.Find(foreground.Path),appliedProfile);
  }
 }

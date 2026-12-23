@@ -26,7 +26,11 @@ internal static class DiagnosticArchive {
  }
  internal static async Task<DiagnosticExportResult> SaveAsync(string path,BridgeState fallback,Func<Task<BridgeState>> request,IEnumerable<DiagnosticSource>? sources=null) {
   var localTasks=(sources??WindowsDiagnostics.Sources()).Select(source=>Task.Run(()=> {
-   try{return (source.Name,Text:source.Read(),Status:new DiagnosticSourceStatus(source.Name,"collected"));}
+   try{
+    var raw=source.Read();
+    var text=source.Name.EndsWith(".json",StringComparison.OrdinalIgnoreCase)?Json(JsonNode.Parse(raw)!):Diagnostics.Mask(raw);
+    return (source.Name,Text:text,Status:new DiagnosticSourceStatus(source.Name,"collected"));
+   }
    catch(Exception error){return (source.Name,Text:(string?)null,Status:new DiagnosticSourceStatus(source.Name,error switch {FileNotFoundException or DirectoryNotFoundException=>"missing",UnauthorizedAccessException=>"accessDenied",TimeoutException=>"timeout",_=>"error"},Diagnostics.Mask(error.GetType().Name+": "+error.Message)));}
   })).ToArray();
   var watch=Stopwatch.StartNew();bool reachable=false;string? bridgeError=null,errorType=null;int? hresult=null;BridgeState state=fallback;
@@ -43,7 +47,7 @@ internal static class DiagnosticArchive {
     void Add(string name,string content){using var writer=new StreamWriter(zip.CreateEntry(name).Open(),new UTF8Encoding(false));writer.Write(content);}
     Add("status.json",Json(new {schemaVersion=2,appVersion=typeof(DiagnosticArchive).Assembly.GetName().Version?.ToString(),windows=Environment.OSVersion.VersionString,state}));
     Add("connection.json",Json(new {command="getDiagnostics",pipe="DS5Link.Control.v1",reachable,elapsedMs=watch.ElapsedMilliseconds,errorType,hresult,error=bridgeError,stateIsCached=!reachable}));
-    foreach(var source in local)if(source.Text!=null)Add(source.Name,source.Name.EndsWith(".json",StringComparison.OrdinalIgnoreCase)?Json(JsonNode.Parse(source.Text)!):Diagnostics.Mask(source.Text));
+    foreach(var source in local)if(source.Text!=null)Add(source.Name,source.Text);
     Add("manifest.json",Json(new {collectedAt=DateTimeOffset.Now,sources=local.Select(s=>s.Status),bridgeReachable=reachable}));
     Add("README.txt","DS5Link diagnostic snapshot\nLocal collection works independently of the bridge service.\nstatus.json may contain cached UI state; see connection.json.\nmanifest.json lists collected, missing, accessDenied, timeout and failed sources.\nLogs are bounded tails, not the complete history. Device identifiers and user identities are masked.\nThe collector does not start/stop services or modify driver settings.\n");
    }

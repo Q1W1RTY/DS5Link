@@ -53,20 +53,22 @@ internal sealed partial class MainWindow
         else mouseTimer.Stop();
     }
 
-    bool MouseAllowed()=>current.State=="Active" && !profileSwitching && !commanding && !exiting &&
-        !exitRequested && !IsActive && inputSettingsWindow?.IsActive!=true && ProfileAllowsKeyboard();
+    bool MouseAllowed(IntPtr foreground)=>foreground!=IntPtr.Zero && current.State=="Active" && !profileSwitching && !commanding && !exiting &&
+        !exitRequested && !IsActive && inputSettingsWindow?.IsActive!=true && ProfileAllowsKeyboard() &&
+        foreground==ForegroundExecutable.GetForegroundWindow();
 
     async Task PollMouse()
     {
         if(mousePolling)return;
-        if(!MouseAllowed()){mouseMotion.Reset();return;}
+        var foreground=ForegroundExecutable.GetForegroundWindow();
+        if(!MouseAllowed(foreground)){mouseMotion.Reset();return;}
         mousePolling=true;
         var generation=stateGeneration;
         try
         {
             var requestStarted=Stopwatch.GetTimestamp();
             var sample=await BridgeClient.ReadInputPreviewAsync();
-            if(generation!=stateGeneration || Stopwatch.GetElapsedTime(requestStarted).TotalMilliseconds>60 || !MouseAllowed())
+            if(generation!=stateGeneration || Stopwatch.GetElapsedTime(requestStarted).TotalMilliseconds>60 || !MouseAllowed(foreground))
             { mouseMotion.Reset();return; }
             var (x,y)=mouseMotion.Read(sample,inputProfile.Options,Stopwatch.GetTimestamp());
             KeyboardOutput.MoveMouse(x,y);

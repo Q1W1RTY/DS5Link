@@ -1,3 +1,11 @@
+## Unreleased
+
+- Require a single active touch contact to map a touchpad click. Support either contact slot and preserve unassigned clicks.
+- Capture Enter, Space, Tab and arrow keys in the binding editor. Ignore delayed mouse samples and stale effect responses.
+- Reject incomplete profile catalogs, preserve pending edits on exit or language changes, and keep the active profile running when another profile is edited.
+- Keep the selected audio source when a device is unavailable. Isolate malformed diagnostic sources so the rest of the ZIP can still be saved.
+- Validate the backup list before removing old files and protect the latest rollback copy on retries. Use the pinned engine package independently of the driver bundle.
+
 ## 0.1.67 — Reliable DualSense reconnect during games
 
 - Keep the configured Bluetooth DualSense concealed in HidHide while emulation is enabled (including offline startup, idle auto-disconnect, and reconnect), preventing running games from grabbing the raw Bluetooth HID handle.

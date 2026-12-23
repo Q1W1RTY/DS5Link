@@ -3925,10 +3925,10 @@ index 0000000..b530984
 +}
 diff --git a/src/ds5link_input.hh b/src/ds5link_input.hh
 new file mode 100644
-index 0000000..c086c14
+index 0000000..7c650ea
 --- /dev/null
 +++ b/src/ds5link_input.hh
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,124 @@
 +#pragma once
 +#include <algorithm>
 +#include <cmath>
@@ -4016,17 +4016,24 @@ index 0000000..c086c14
 +  if(!options.touch_enabled){initialized_=tracking_=click_=multitouch_=suppress_click_=false;previous_=options;return {};}
 +  // USB report: contact at 33, packed 12-bit X/Y at 34..36; click is byte 10 bit 1.
 +  // Layout reference: Linux drivers/hid/hid-playstation.c, dualsense_input_report.
-+  const bool active=(r[33]&128)==0,second=(r[37]&128)==0,click=(r[10]&2)!=0;
-+  const int id=r[33]&127,x=r[34]|((r[35]&15)<<8),y=(r[35]>>4)|(r[36]<<4);
++  const bool first=(r[33]&128)==0,second=(r[37]&128)==0,click=(r[10]&2)!=0;
++  const bool active=first || second;
++  const int slot=first?33:37;
++  const int id=r[slot]&127,x=r[slot+1]|((r[slot+2]&15)<<8),y=(r[slot+2]>>4)|(r[slot+3]<<4);
 +  const bool reset=!initialized_ || previous_!=options;
 +  previous_=options;std::optional<TouchAction> result;
 +  if(reset){initialized_=true;tracking_=false;click_=click;}
-+  if(second){tracking_=false;clicked_=true;multitouch_=true;}
++  if(first && second){tracking_=false;clicked_=true;multitouch_=true;}
 +  else if(active && !multitouch_){
 +   if(!tracking_ || id_!=id){tracking_=true;id_=id;start_x_=last_x_=x;start_y_=last_y_=y;started_=now;clicked_=click || reset;}
 +   last_x_=x;last_y_=y;
 +  }
-+  if(!reset && click && !click_){result=last_x_<960?TouchAction::LeftClick:TouchAction::RightClick;clicked_=true;}
++  // Only a new press with one unambiguous contact can own the click.
++  if(click && !click_ && tracking_ && active){
++   result=last_x_<960?TouchAction::LeftClick:TouchAction::RightClick;clicked_=true;
++   suppress_click_=options.consume_touchpad && (options.touch_click_mask & (last_x_<960?1u:2u))!=0;
++  }
++  if(click)clicked_=true;
 +  if(!active && tracking_){
 +   const int dx=last_x_-start_x_,dy=last_y_-start_y_;const auto duration=now-started_;
 +   if(!result && !clicked_ && duration>=30 && duration<=800){
@@ -4036,8 +4043,7 @@ index 0000000..c086c14
 +   }
 +   tracking_=false;
 +  }
-+  if(!active && !second)multitouch_=false;
-+  if(click && (!click_ || reset))suppress_click_=(options.touch_click_mask & (last_x_<960?1u:2u))!=0;
++  if(!active)multitouch_=false;
 +  if(!click)suppress_click_=false;
 +  click_=click;
 +  // Keep native contacts/gestures and all unassigned controls intact.
@@ -5066,10 +5072,10 @@ index 0000000..beb042d
 +}
 diff --git a/tests/input_tests.cc b/tests/input_tests.cc
 new file mode 100644
-index 0000000..100246a
+index 0000000..88e518a
 --- /dev/null
 +++ b/tests/input_tests.cc
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,147 @@
 +#include <array>
 +#include <iostream>
 +#include <stdexcept>
@@ -5176,8 +5182,19 @@ index 0000000..100246a
 +  r=touch(direction==ds5link::TouchAction::SwipeLeft?300:direction==ds5link::TouchAction::SwipeRight?1500:900,direction==ds5link::TouchAction::SwipeUp?100:direction==ds5link::TouchAction::SwipeDown?900:500);p.process(r,enabled,100);r=neutral();check(p.process(r,enabled,180)==direction,"swipe direction failed");
 + }
 + reset();r=touch(100,100);r[37]=2;p.process(r,enabled,10);r=touch(1000,100);p.process(r,enabled,100);r=neutral();check(!p.process(r,enabled,150),"multi-touch emitted a gesture");
++ reset();r=touch(1700,100);p.process(r,enabled,10);r=neutral();p.process(r,enabled,20);
++ r=neutral();r[10]=2;
++ check(!p.process(r,enabled,30) && r[10]==2,"contactless click reused an old position or blocked native input");
++ reset();r=touch(150,100,true);r[37]=2;
++ check(!p.process(r,enabled,10) && r[10]==2,"ambiguous two-finger click mapped or suppressed");
++ reset();r=touch(1700,300,true);std::copy_n(r.begin()+33,4,r.begin()+37);r[33]=128;
++ check(p.process(r,enabled,10)==ds5link::TouchAction::RightClick && r[10]==0,"single contact in second slot did not select the right binding");
++ auto changed=enabled;changed.touch_click_mask=1;
++ reset();r=neutral();p.process(r,changed,5);r=touch(200,100,true);p.process(r,changed,10);
++ changed.left_deadzone=5;r=touch(1700,100,true);
++ check(!p.process(r,changed,20) && r[10]==0,"held click replayed or leaked after settings change");
 + reset();r=touch(100,100);p.process(r,enabled,10);r=touch(100,100,false,2);p.process(r,enabled,50);r=neutral();check(p.process(r,enabled,100)==ds5link::TouchAction::Tap,"contact ID change was not reset");
-+ p=ds5link::InputProcessor{};r=touch(100,100,true);check(!p.process(r,enabled,0),"initial held click replayed");r=neutral();check(!p.process(r,enabled,100),"initial held contact replayed tap");
++ p=ds5link::InputProcessor{};r=touch(100,100,true);check(!p.process(r,enabled,0) && r[10]==2,"initial held click replayed or suppressed");r=neutral();check(!p.process(r,enabled,100),"initial held contact replayed tap");
 + reset();auto native=enabled;native.consume_touchpad=false;r=neutral();p.process(r,native,0);r=touch(100,100,true);auto copy=r;check(p.process(r,native,20)==ds5link::TouchAction::LeftClick && r==copy,"native touch passthrough was modified");
 + // Partial bindings must preserve every byte except the assigned click bit.
 + auto selective=enabled;selective.touch_click_mask=1;

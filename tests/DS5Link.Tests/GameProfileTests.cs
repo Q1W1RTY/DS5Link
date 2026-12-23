@@ -23,12 +23,21 @@ internal static class GameProfileTests {
    Check(ReferenceEquals(catalog.Find(@"E:\Other\game.exe"),catalog.Default) && ReferenceEquals(catalog.Find(null),catalog.Default),"Same filename or inaccessible foreground incorrectly activates a game");
    var replacement=game with {Effects=new(){LedMode="fixed"}};
    var updated=catalog.Put(replacement);
+   Check(ReferenceEquals(updated.Default,catalog.Default) && ReferenceEquals(updated.Games[0],catalog.Games[1]) &&
+         ReferenceEquals(updated.Remove(game.Executable).Default,catalog.Default) &&
+         !ReferenceEquals(updated.Find(game.Executable),catalog.Find(game.Executable)),"Editing one profile invalidated the wrong runtime settings");
    Check(updated.Games.Count==2 && catalog.Find(game.Executable).Effects.LedMode=="rainbow" && updated.Default.Input.Options.LeftDeadzone==12,"Editing a game modified defaults or original catalog");
    Check(updated.Remove(game.Executable).Find(game.Executable).Executable=="","Deletion did not restore defaults");
    string original=File.ReadAllText(path);
    try{(catalog with {Games=new(){game,game with {Executable=game.Executable.ToUpperInvariant()}}}).Save(path);throw new Exception("Duplicate accepted");}catch(IOException){}
    Check(File.ReadAllText(path)==original,"Invalid save damaged existing profiles");
-   foreach(string malformed in new[]{"{", "null", "{\"SchemaVersion\":99}","{\"Games\":null}","{\"Default\":{\"Input\":null}}"}){
+   foreach(string malformed in new[]{"{", "null", "{}", "{\"SchemaVersion\":1,\"Language\":\"en\"}",
+      "{\"SchemaVersion\":99}","{\"Games\":null}","{\"Default\":{\"Input\":null}}",
+      "{\"SchemaVersion\":1,\"Default\":{},\"Games\":[]}",
+      JsonSerializer.Serialize(new{catalog.Default,catalog.Games}),
+      JsonSerializer.Serialize(new{catalog.SchemaVersion,catalog.Default}),
+      JsonSerializer.Serialize(new{catalog.SchemaVersion,catalog.Games}),
+      JsonSerializer.Serialize(new{catalog.SchemaVersion,catalog.Default,Games=new[]{new{game.Executable,game.Input}}})}){
     File.WriteAllText(path,malformed);
     try{GameProfiles.Load(path,new(),new());throw new Exception("Corrupt profiles accepted");}catch(Exception error)when(error is IOException or JsonException){}
     Check(File.ReadAllText(path)==malformed,"Corrupt file was silently overwritten");
@@ -46,7 +55,15 @@ internal static class GameProfileTests {
    bool effectRestored=false;
    try{await ProfileApplication.ApplyAsync(game,previous,p=>throw new IOException("input offline"),p=>{effectRestored=true;return Task.CompletedTask;});throw new Exception("Rollback error swallowed");}catch(AggregateException){}
    Check(effectRestored,"Input rollback failure prevented effects rollback");
+   try{
+    await ProfileApplication.ApplyAsync(game,previous,
+     p=>throw new IOException(ReferenceEquals(p,input)?"restore-input":"apply-input"),
+     p=>throw new IOException("restore-effects"));
+    throw new Exception("Rollback failures swallowed");
+   }catch(AggregateException error){
+    Check(error.InnerExceptions.Select(e=>e.Message).SequenceEqual(new[]{"apply-input","restore-input","restore-effects"}),"Lost a rollback error");
+   }
   }finally{Directory.Delete(directory,true);}
-  Console.WriteLine("13 game-profile persistence/matching/migration/rollback scenarios passed");
+   Console.WriteLine("Game-profile persistence, import validation, matching, migration and rollback checks passed");
  }
 }

@@ -25,11 +25,10 @@ internal sealed partial class MainWindow
         IdleDesktop.SelectionChanged += (_, _) => QueueIdleSave();
         IdleGame.SelectionChanged += (_, _) => QueueIdleSave();
         IdleCharging.IsCheckedChanged += (_, _) => QueueIdleSave();
-        idleSaveTimer.Tick += (_, _) =>
+        idleSaveTimer.Tick += async (_, _) =>
         {
             if (commanding) return;
-            idleSaveTimer.Stop();
-            SaveIdlePolicy(this, new RoutedEventArgs());
+            await SaveIdlePolicyAsync();
         };
         Closed += (_, _) => idleSaveTimer.Stop();
     }
@@ -95,11 +94,13 @@ internal sealed partial class MainWindow
         }
     }
 
-    async void SaveIdlePolicy(object? sender, RoutedEventArgs e)
+    async void SaveIdlePolicy(object? sender, RoutedEventArgs e) => await SaveIdlePolicyAsync();
+
+    async Task<bool> SaveIdlePolicyAsync()
     {
-        if (!IdleSave.IsEnabled || IdleDesktop.SelectedIndex < 0 || IdleGame.SelectedIndex < 0)
-            return;
         idleSaveTimer.Stop();
+        if (!IdleSave.IsEnabled || IdleDesktop.SelectedIndex < 0 || IdleGame.SelectedIndex < 0)
+            return false;
         var draft = new IdlePolicy(1, IdleMinutes[IdleDesktop.SelectedIndex],
             IdleMinutes[IdleGame.SelectedIndex], IdleCharging.IsChecked == true);
         commanding = true;
@@ -111,11 +112,13 @@ internal sealed partial class MainWindow
         {
             Display(await BridgeClient.SetIdlePolicyAsync(draft));
             idleSaveFailed = false;
+            return true;
         }
         catch (Exception)
         {
             idleSaveFailed = true;
             IdleFeedback.Text = L.T("Не удалось сохранить интервалы. Повторите попытку.");
+            return false;
         }
         finally
         {

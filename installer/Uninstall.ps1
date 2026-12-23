@@ -6,15 +6,16 @@ $registered=Get-DS5RegisteredInstall
 if(!$registered){throw 'Не найдена зарегистрированная папка DS5Link. Файлы не удалены.'}
 $install=Resolve-DS5InstallPath $registered
 if(!([IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')).Equals($install,[StringComparison]::OrdinalIgnoreCase)){throw 'Запускайте удаление из зарегистрированной папки DS5Link. Файлы не удалены.'}
-Assert-DS5InstallTarget $install
-. (Join-Path $PSScriptRoot 'OwnedFiles.ps1')
-$removalPlan=Get-AppOwnedRemovalPlan $install
 $admin=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(!$admin){$result=Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"')) -Wait -PassThru;exit $result.ExitCode}
 $data=Join-Path $env:ProgramData 'DS5Link'
 $transactionLock=[Threading.Mutex]::new($false,'Global\DS5Link.Install.Transaction')
 try{$ownsTransaction=$transactionLock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$ownsTransaction=$true}
 if(!$ownsTransaction){throw 'Another DS5Link installation or removal is running.'}
+if((Get-DS5RegisteredInstall) -ne $install){throw 'Installation changed. Start removal again.'}
+Assert-DS5InstallTarget $install
+. (Join-Path $PSScriptRoot 'OwnedFiles.ps1')
+$removalPlan=Get-AppOwnedRemovalPlan $install
 $service=Get-Service DS5LinkBridge -ErrorAction SilentlyContinue
 if($service){
  $serviceInfo=Get-CimInstance Win32_Service -Filter "Name='DS5LinkBridge'"
@@ -25,7 +26,7 @@ if($service){
   if($serviceProcess -and !$serviceProcess.WaitForExit(15000)){throw 'Service process did not release its files'}
  }finally{if($serviceProcess){$serviceProcess.Dispose()}}
 }
-foreach($uiProcess in @(Get-Process DS5Link,DS5Link -ErrorAction SilentlyContinue | Where-Object {$_.Path -and $_.Path.StartsWith($install+'\',[StringComparison]::OrdinalIgnoreCase)})){
+foreach($uiProcess in @(Get-Process DS5Link -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq (Join-Path $install 'DS5Link.exe')})){
  try{Stop-Process -InputObject $uiProcess -Force;if(!$uiProcess.WaitForExit(15000)){throw 'UI process did not release its files'}}finally{$uiProcess.Dispose()}
 }
 $env:VDS_HIDHIDE_CLI=$null

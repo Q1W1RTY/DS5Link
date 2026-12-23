@@ -32,6 +32,9 @@ if(args is ["--process-audio-smoke",var processId]){
  Check(motion.Read(sample,options,now+tick*3)==default,"Gyro moved without L2");
  Check(motion.Read(sample with {AimHeld=true},options,now+tick*4).X<0,"Gyro did not move while aiming");
  Check(motion.Read(sample with {AimHeld=true,AgeMs=90},options,now+tick*5)==default,"Stale motion was injected");
+ var delayed=(sample with {AimHeld=true,AgeMs=50}).WithRequestDelay(30);
+ Check(delayed.AgeMs==80 && motion.Read(delayed,options,now+tick*6)==default,"Delivery delay ignored for mouse input");
+ Check(!sample.WithRequestDelay(500).Fresh && !new InputPreview{Enabled=true}.WithRequestDelay(30).Fresh,"Late or missing preview became fresh");
  Console.WriteLine("Mouse contact, gyro activation and stale input checks passed");
 }
 static async Task TestClient(string scenario) {
@@ -96,13 +99,14 @@ try {
   new DiagnosticSource("logs/bridge.log",()=>throw new FileNotFoundException("No bridge log")),
   new DiagnosticSource("denied.json",()=>throw new UnauthorizedAccessException("No access")),
   new DiagnosticSource("timeout.json",()=>throw new TimeoutException("Reader timeout")),
-  new DiagnosticSource("failure.json",()=>throw new IOException("Reader failed"))
+  new DiagnosticSource("failure.json",()=>throw new IOException("Reader failed")),
+  new DiagnosticSource("invalid.json",()=>"{")
  });
- Check(!result.BridgeReachable && result.Collected==2 && result.Unavailable==4 && !File.Exists(archive+".partial"),"Offline collection did not preserve successful sources");
+ Check(!result.BridgeReachable && result.Collected==2 && result.Unavailable==5 && !File.Exists(archive+".partial"),"Offline collection did not preserve successful sources");
  using(var zip=ZipFile.OpenRead(archive)) {
   string Read(string name){using var reader=new StreamReader(zip.GetEntry(name)!.Open());return reader.ReadToEnd();}
   using var manifest=JsonDocument.Parse(Read("manifest.json"));var statuses=manifest.RootElement.GetProperty("sources").EnumerateArray().Select(v=>v.GetProperty("Status").GetString()).ToArray();
-  Check(statuses.SequenceEqual(new[]{"collected","collected","missing","accessDenied","timeout","error"}),"Source failures were not diagnosed independently");
+  Check(statuses.SequenceEqual(new[]{"collected","collected","missing","accessDenied","timeout","error","error"}) && zip.GetEntry("invalid.json")==null,"Source failures were not diagnosed independently");
   using var connection=JsonDocument.Parse(Read("connection.json"));Check(!connection.RootElement.GetProperty("reachable").GetBoolean() && connection.RootElement.GetProperty("stateIsCached").GetBoolean() && connection.RootElement.GetProperty("errorType").GetString()!.Contains("TimeoutException"),"IPC failure detail was lost");
   var log=Read("logs/setup.log");Check(!log.Contains("FRIEND-PC") && !log.Contains("Alice") && !log.Contains("S-1-5-21") && !log.Contains("12:34:56"),"Identity leaked in collected log");
   using var service=JsonDocument.Parse(Read("service.json"));Check(service.RootElement.GetProperty("Win32ExitCode").GetInt32()==1067,"Service startup error missing from offline archive");
@@ -204,7 +208,7 @@ if(args.Contains("--audio-smoke")){
  Console.WriteLine(JsonSerializer.Serialize(capture.Diagnostics));
  Console.WriteLine("Read-only WASAPI smoke: "+devices.Length+" output choices; capture initialized; no controller output or audio recording.");
 }
-Console.WriteLine("57 managed protocol/diagnostic/input/waveform/auto-apply scenarios passed");
+Console.WriteLine("Managed protocol, diagnostics, input, waveform and auto-apply checks passed");
 
 await GameProfileTests.Run();
 

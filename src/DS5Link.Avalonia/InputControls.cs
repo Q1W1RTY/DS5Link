@@ -26,6 +26,7 @@ internal sealed partial class MainWindow {
  }
  void ToggleInputSettings(object sender,RoutedEventArgs e)=>OpenInputSettings();
  void OpenInputSettings(){
+  if(exiting || exitRequested)return;
   if(inputSettingsWindow!=null){if(inputSettingsWindow.WindowState==WindowState.Minimized)inputSettingsWindow.WindowState=WindowState.Normal;inputSettingsWindow.Show(this);inputSettingsWindow.Activate();return;}
   inputSettingsWindow=CreateInputSettingsWindow();
   inputSettingsWindow.Closed+=(_,_)=>inputSettingsWindow=null;
@@ -43,6 +44,7 @@ internal sealed partial class MainWindow {
  }
  async Task PollInput() {
   if(inputPolling || profileSwitching || commanding || exiting || exitRequested || !inputProfile.Options.TouchEnabled)return;
+  if(appliedProfile==null || current.State!="Active"){inputCursor.Reset();return;}
   inputPolling=true;
   try {
    int generation=stateGeneration;

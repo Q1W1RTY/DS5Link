@@ -54,7 +54,7 @@ internal sealed partial class InputSettingsWindow {
   LedMode.SelectionChanged+=(_,_)=>UpdateLedPreview();LedBrightness.ValueChanged+=(_,_)=>UpdateLedPreview();LedSpeed.ValueChanged+=(_,_)=>UpdateLedPreview();
   var devices=new[]{new AudioOutputDevice("",L.T("Устройство вывода Windows"))};AudioDevice.ItemsSource=devices;AudioDevice.SelectedIndex=0;
   LoadEffectDraft(options);
-  Loaded+=(_,_)=>{if(!preview)LoadAudioDevices(readProfiles==null?options.AudioDeviceId:editingProfile.Effects.AudioDeviceId);};
+  Loaded+=(_,_)=>{if(!preview && readProfiles==null)LoadAudioDevices(options.AudioDeviceId);};
  }
  async void TestTriggers(object? sender,RoutedEventArgs e){
   if(preview || !TriggerTestButton.IsEnabled)return;
@@ -82,8 +82,21 @@ internal sealed partial class InputSettingsWindow {
  }
  void LoadAudioDevices(string selected){
   bool wasReady=autoReady;autoReady=false;
-  try{var devices=AudioReactiveCapture.Devices().ToList();if(!devices.Any(d=>d.Id==selected))devices.Add(new(selected,L.T("Выбранное устройство недоступно")));AudioDevice.ItemsSource=devices;AudioDevice.SelectedItem=devices.First(d=>d.Id==selected);}
-  catch(Exception error){AudioStatus.Text=L.T("Не удалось получить устройства: ")+error.Message;}finally{autoReady=wasReady;}
+  try{
+   AudioOutputDevice[] devices;
+   try{devices=AudioReactiveCapture.Devices();}
+   catch(Exception error){
+    AudioStatus.Text=L.T("Не удалось получить устройства: ")+error.Message;
+    devices=AudioReactiveCapture.StandardSources();
+   }
+   SetAudioDevices(devices,selected);
+  }finally{autoReady=wasReady;}
+ }
+ internal void SetAudioDevices(AudioOutputDevice[] devices,string selected){
+  if(!devices.Any(d=>d.Id==selected))
+   devices=devices.Append(new AudioOutputDevice(selected,L.T("Выбранное устройство недоступно"))).ToArray();
+  AudioDevice.ItemsSource=devices;
+  AudioDevice.SelectedItem=devices.First(d=>d.Id==selected);
  }
  void RefreshAudioDevices(object sender,RoutedEventArgs e){if(!preview)LoadAudioDevices((AudioDevice.SelectedItem as AudioOutputDevice)?.Id??"");}
  void ResetEffects(object sender,RoutedEventArgs e){

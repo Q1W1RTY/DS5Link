@@ -10,7 +10,10 @@ internal sealed partial class MainWindow {
   if(!preview && effectOptions.Enabled)effectTimer.Start();
  }
  void SyncAudioEffects(BridgeState state){
-  if(preview)return;bool wanted=state.State=="Active" && state.Effects.Active && state.Mode!="xbox" && state.Transport!="USB" && effectOptions.AudioEnabled && !state.Effects.RumbleOwned && !exiting && !exitRequested;
+  if(preview)return;
+  bool wanted=appliedProfile!=null && state.State=="Active" && state.Effects.Active &&
+   state.Mode!="xbox" && state.Transport!="USB" && effectOptions.AudioEnabled &&
+   !state.Effects.RumbleOwned && !exiting && !exitRequested;
   bool gameSource=effectOptions.AudioDeviceId==AudioReactiveCapture.GameSource;
   uint gamePid=gameSource && wanted?ForegroundExecutable.GameProcess(activeProfile):0;
   if(gameSource){
@@ -33,14 +36,27 @@ internal sealed partial class MainWindow {
    audioEffects.UpdateOptions(next);
    effectOptions=next;
    if(next.Enabled)effectTimer.Start();else effectTimer.Stop();
-   Display(current with {Effects=state});
+   // setEffectOptions returns ownership and options, without a connection flag.
+   Display(current with {Effects=state with {Active=current.State=="Active"}});
   }finally{commanding=false;Display(current);}
  }
  async Task PollEffects(){
-  if(effectPolling || profileSwitching || commanding || exiting || exitRequested || !effectOptions.Enabled)return;
+  if(effectPolling || profileSwitching || commanding || exiting || exitRequested || appliedProfile==null || !effectOptions.Enabled)return;
   effectPolling=true;
-  try{if(effectOptions.AudioDeviceId==AudioReactiveCapture.GameSource)SyncAudioEffects(current);var state=await BridgeClient.ReadEffectsAsync(audioEffects.Level,audioTick:audioEffects.SampleTick,audioFrames:audioEffects.TakeFrames());if(!exiting && !exitRequested){current=current with {Effects=state};SyncAudioEffects(current);inputSettingsWindow?.SetEffectState(state,current.Transport=="USB" && effectOptions.AudioEnabled?L.T("Звук → haptics пока доступен через Bluetooth"):audioEffects.Error,audioEffects.Level,audioEffects.SignalPeak,audioEffects.SourceName,current.Mode=="xbox");}}
-  catch(Exception){audioEffects.Stop();audioRunning=false;inputSettingsWindow?.SetEffectState(new(),L.T("Нет связи со службой"),0,xboxMode:current.Mode=="xbox");}
+  var generation=stateGeneration;
+  bool Superseded()=>generation!=stateGeneration || exiting || exitRequested || appliedProfile==null || profileSwitching || commanding;
+  try{
+   if(effectOptions.AudioDeviceId==AudioReactiveCapture.GameSource)SyncAudioEffects(current);
+   var state=await BridgeClient.ReadEffectsAsync(audioEffects.Level,audioTick:audioEffects.SampleTick,audioFrames:audioEffects.TakeFrames());
+   if(Superseded())return;
+   current=current with {Effects=state};
+   SyncAudioEffects(current);
+   inputSettingsWindow?.SetEffectState(state,current.Transport=="USB" && effectOptions.AudioEnabled?L.T("Звук → haptics пока доступен через Bluetooth"):audioEffects.Error,audioEffects.Level,audioEffects.SignalPeak,audioEffects.SourceName,current.Mode=="xbox");
+  }catch(Exception){
+   if(Superseded())return;
+   audioEffects.Stop();audioRunning=false;
+   inputSettingsWindow?.SetEffectState(new(),L.T("Нет связи со службой"),0,xboxMode:current.Mode=="xbox");
+  }
   finally{effectPolling=false;}
  }
 }

@@ -15,10 +15,7 @@ internal sealed partial class MainWindow {
   if(commanding || exporting || exiting || exitRequested){Notice(L.T("Дождитесь завершения текущей операции."));return;}
   changingLanguage=true;
   try{
-   if(inputSettingsWindow!=null){
-    if(!await inputSettingsWindow.PrepareLanguageChange())return;
-    inputSettingsWindow.Close();
-   }
+   if(!await FlushWindowSettings())return;
    exitRequested=true;++stateGeneration;
    var wait=Stopwatch.StartNew();
    while(updating || inputPolling || effectPolling || profileSwitching){
@@ -41,7 +38,8 @@ internal sealed partial class MainWindow {
 }
 
 internal sealed partial class InputSettingsWindow {
- internal async Task<bool> PrepareLanguageChange(){
+ internal async Task<bool> PrepareForClose(){
+  if(closingFlush || !SettingsTabs.IsEnabled)return false;
   autoApplyTimer.Stop();IsEnabled=false;
   bool saved=await ApplyPendingSettings();
   if(saved){autoReady=false;allowClose=true;}else IsEnabled=true;

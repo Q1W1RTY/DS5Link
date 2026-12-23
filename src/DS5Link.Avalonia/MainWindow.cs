@@ -111,7 +111,7 @@ internal sealed partial class MainWindow : Window {
         panel.Children.Add(row);
     }
 
-    public void Display(BridgeState state) {
+    public void Display(BridgeState state, bool diagnosticsReceived=false) {
         current = state;
         DisplayConnectionSettings(state);
         AutoDisconnectSwitch.IsChecked = state.AutoDisconnectEnabled == true;
@@ -207,7 +207,7 @@ internal sealed partial class MainWindow : Window {
         DiagnosticError.Text = Diagnostics.Mask(state.Error);
         DiagnosticError.IsVisible = string.IsNullOrEmpty(state.Error) ? false : true;
 
-        if (state.LogLines.Length > 0) {
+        if (diagnosticsReceived || state.LogLines.Length > 0) {
             diagnosticLines = state.LogLines;
             var events = Diagnostics.RecentEvents(state.LogLines);
             if (!eventRows.SequenceEqual(events)) {
@@ -386,13 +386,16 @@ internal sealed partial class MainWindow : Window {
             bool diagnostics = diagnosticsOpen && IsVisible && DateTime.UtcNow - lastDiagnostics > TimeSpan.FromSeconds(3);
             var state = await BridgeClient.SendAsync(diagnostics ? "getDiagnostics" : "getState",
                 gameInForeground: ForegroundExecutable.GameInForeground(profiles));
-            if (diagnostics) lastDiagnostics = DateTime.UtcNow;
             if (generation == stateGeneration && !commanding) {
-                if(state.InputOptions!=inputProfile.RuntimeOptions || (state.Effects.Options with {AudioDeviceId=effectOptions.AudioDeviceId})!=effectOptions)profileApplied=false;
-                Display(state);
+                if (diagnostics) lastDiagnostics = DateTime.UtcNow;
+                if(state.InputOptions!=inputProfile.RuntimeOptions || (state.Effects.Options with {AudioDeviceId=effectOptions.AudioDeviceId})!=effectOptions)appliedProfile=null;
+                Display(state,diagnostics);
             }
         } catch (Exception) {
-            if (generation == stateGeneration && !commanding)
+            if (generation == stateGeneration && !commanding) {
+                appliedProfile=null;
+                inputCursor.Reset();
+                KeyboardOutput.ReleaseAll();
                 Display(current with {
                     State = "Error",
                     ReasonCode = "service_unavailable",
@@ -408,8 +411,10 @@ internal sealed partial class MainWindow : Window {
                     PacketsPerSecond = 0,
                     GapsOver10ms = 0,
                     MaxGapMs = 0,
-                    ObservedSeconds = 0
+                    ObservedSeconds = 0,
+                    Effects = new()
                 });
+            }
         } finally {
             updating = false;
         }
@@ -439,8 +444,31 @@ internal sealed partial class MainWindow : Window {
         }
     }
 
+    bool flushingWindows;
+    async Task<bool> FlushWindowSettings() {
+        if (flushingWindows) return false;
+        flushingWindows = true;
+        try {
+            if (idleSaveTimer.IsEnabled && !await SaveIdlePolicyAsync()) {
+                Notice(L.T("Не удалось сохранить интервалы. Повторите попытку."));
+                return false;
+            }
+            if (inputSettingsWindow is { } editor) {
+                if (!await editor.PrepareForClose()) {
+                    Open();
+                    OpenInputSettings();
+                    return false;
+                }
+                editor.Close();
+            }
+            return !commanding;
+        } finally {
+            flushingWindows = false;
+        }
+    }
+
     async Task Exit() {
-        if (exiting || commanding || exitRequested) return;
+        if (exiting || commanding || exitRequested || changingLanguage || !await FlushWindowSettings()) return;
         exitRequested = true;
         ++stateGeneration;
         Display(current);
@@ -511,7 +539,7 @@ internal sealed partial class MainWindow : Window {
     }
 
     async void DisconnectController(object sender, RoutedEventArgs e) {
-        SetFooterMessage(L.T("Геймпад отключён"));
+        SetFooterMessage(L.T("Отключаем контроллер."));
         await Command("disconnect");
     }
 

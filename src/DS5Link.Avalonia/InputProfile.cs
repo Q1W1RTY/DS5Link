@@ -97,4 +97,6 @@ internal sealed record InputPreview {
  public int RightX {get;init;}=128; public int RightY {get;init;}=128;
  public bool Click {get;init;} public TouchPreview[] Touches {get;init;}=Array.Empty<TouchPreview>();
  public bool Fresh=>Enabled && AgeMs is >=0 and <500;
+ internal InputPreview WithRequestDelay(long elapsedMs) =>
+  !Fresh ? this : this with {AgeMs=AgeMs+Math.Clamp(elapsedMs,0,500)};
 }

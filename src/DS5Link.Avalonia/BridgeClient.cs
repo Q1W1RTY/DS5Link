@@ -53,7 +53,11 @@ internal static class BridgeClient {
   SendPayloadAsync<EffectState>("previewTriggers","DS5Link.Control.v1",
    JsonSerializer.SerializeToElement(new {left,right},new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase}));
  public static Task<EffectState> ReadEffectsAsync(int audioLevel,string pipeName="DS5Link.Control.v1",long audioTick=0,HapticFrame[]? audioFrames=null)=>SendPayloadAsync<EffectState>("getEffects",pipeName,audioLevel:audioLevel,audioTick:audioTick,audioFrames:audioFrames);
- public static Task<InputPreview> ReadInputPreviewAsync(string pipeName="DS5Link.Control.v1") => SendPayloadAsync<InputPreview>("getInputPreview",pipeName);
+ public static async Task<InputPreview> ReadInputPreviewAsync(string pipeName="DS5Link.Control.v1") {
+  var request=System.Diagnostics.Stopwatch.StartNew();
+  var sample=await SendPayloadAsync<InputPreview>("getInputPreview",pipeName);
+  return sample.WithRequestDelay(request.ElapsedMilliseconds);
+ }
  public static Task<TouchInputBatch> ReadInputEventsAsync(long after) => SendPayloadAsync<TouchInputBatch>("getInputEvents","DS5Link.Control.v1",afterSequence:after);
  static async Task<T> SendPayloadAsync<T>(string command,string pipeName,object? options=null,long afterSequence=0,int audioLevel=0,long audioTick=0,HapticFrame[]? audioFrames=null,bool? gameInForeground=null) where T:class {
    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(4));
